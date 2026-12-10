@@ -80,7 +80,7 @@ Return one JSON object in a fenced `json` block, holding a `findings` array. Eac
 }
 ```
 
-No other field is permitted. An empty `findings` array is a valid result and is the expected one for a non-behavioral change. A finding carrying a severity, priority, confidence, or rank is rejected on arrival.
+No other field is permitted. An empty `findings` array is a valid result and is the expected one for a non-behavioral change. A severity, priority, confidence, or rank field is discarded unread; the finding itself is kept.
 
 ---
 

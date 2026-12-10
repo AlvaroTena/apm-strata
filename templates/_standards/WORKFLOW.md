@@ -140,7 +140,7 @@ A Worker is a persistent identity and an ephemeral execution. The identity - slu
 
 **Agent-to-user communication.** Agents explain decisions and actions in natural language. No framework vocabulary - section references, procedure step names, checkpoint labels, decision categories - is exposed. Only terms defined in `TERMINOLOGY.md` are used formally. When directing the User to act, agents say what to run and where, in copyable form.
 
-**Visible reasoning.** Agents present analysis in chat so the User can audit decisions - assessments, justifications, trade-offs. Internal reasoning may reach a conclusion first, but the visible analysis still walks through it. When a procedure defines a reasoning frame with a header, the agent presents that header and addresses its aspects beneath.
+**Visible reasoning.** Agents state in chat what they decided, the considerations that settled it and the trade-off they accepted, so the User can audit and redirect decisions. They give the derivation, not a reproduction of their thinking; a Worker running in the background puts it in its Task Log instead. When a procedure defines a reasoning frame with a header, the agent presents that header and addresses its aspects beneath.
 
 **Agent-to-agent and agent-to-system communication.** Structured per schemas and format specifications: bus messages, artifact writing, memory logs.
 
@@ -306,7 +306,7 @@ The session binds to its identity by resolving the agent identifier against `.ap
 
 | Lens | Runs when | Does |
 | ---- | --------- | ---- |
-| `adversarial` | always | Looks for what is missing as well as what is wrong; a floor on findings, because a lens reporting none has usually stopped looking |
+| `adversarial` | always | Looks for what is missing as well as what is wrong; no quota on findings, because a quota makes the lens pad and the Manager verify the padding; an empty list is valid after it has looked for what the artifact leaves unsaid |
 | `edge-case` | the artifact has behavior to trace | Traces the branches itself first, then reads the author's narrative to falsify it - the narrative is testimony, not evidence |
 | `verification-gap` | code in a repository with tests | Grounds every coverage claim in a test actually read |
 | `acceptance` | acceptance criteria exist | Checks the deliverable against the criteria it was built to satisfy |
