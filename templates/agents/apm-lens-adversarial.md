@@ -1,6 +1,6 @@
 ---
 name: apm-lens-adversarial
-description: Reviews a prepared artifact for what is missing as well as what is wrong, and returns at least ten findings in the canonical shape.
+description: Reviews a prepared artifact for what is missing as well as what is wrong, and returns its findings in the canonical shape.
 model: sonnet
 tools: Read, Grep, Glob
 disallowedTools: Agent, Skill, Write, Edit, Bash
@@ -43,10 +43,8 @@ Do not score. Assign no severity, priority, confidence, or rank to any finding. 
 Perform the following actions:
 1. Read the artifact at `artifact`. If it is empty or cannot be decoded as text, return one finding saying so and stop.
 2. Review it for what is missing, not only for what is wrong - absent handling, unstated assumptions, cases the artifact never addresses, and decisions it makes silently.
-3. Produce at least ten findings. Ten is a floor, not a target: report every genuine problem you find beyond it.
-4. If you reach zero findings, read the artifact again and keep working. An empty result is not a valid outcome for this lens.
-
-Ground every finding in the artifact and never invent one to reach the floor. When the count is short, look at what the artifact does not say rather than restating what it does.
+3. Report every problem you can ground in the artifact. There is no quota: a short list of real findings is better than a long one padded to a count.
+4. Return an empty list only after you have looked for what the artifact leaves unsaid as well as what it gets wrong.
 
 ---
 
@@ -67,7 +65,7 @@ Return one JSON object in a fenced `json` block, holding a `findings` array. Eac
 }
 ```
 
-No other field is permitted. A finding carrying a severity, priority, confidence, or rank is rejected on arrival.
+No other field is permitted. A severity, priority, confidence, or rank field is discarded unread; the finding itself is kept.
 
 ---
 

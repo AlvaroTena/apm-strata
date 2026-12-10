@@ -8,7 +8,7 @@
   "properties": {
     "findings": {
       "type": "array",
-      "description": "Every finding this lens produced. An empty array is valid for any lens except the adversarial one.",
+      "description": "Every finding this lens produced. An empty array is valid for every lens.",
       "items": {
         "type": "object",
         "additionalProperties": false,

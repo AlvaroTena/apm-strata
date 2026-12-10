@@ -88,7 +88,7 @@ Return one JSON object in a fenced `json` block, holding a `findings` array. Eac
 
 For a deletion finding, `location` is the removed item, `trigger_condition` is the behavior it enforced, `guard_snippet` is how to re-establish it, and `potential_consequence` is the regression. For a claim finding, `location` is where the artifact contradicts the claim, `trigger_condition` is the claim quoted or tightly paraphrased, `guard_snippet` is what the artifact actually does, and `potential_consequence` is what goes wrong for someone who believed the claim.
 
-No other field is permitted. An empty `findings` array is a valid result. A finding carrying a severity, priority, confidence, or rank is rejected on arrival.
+No other field is permitted. An empty `findings` array is a valid result. A severity, priority, confidence, or rank field is discarded unread; the finding itself is kept.
 
 ---
 

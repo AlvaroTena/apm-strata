@@ -71,7 +71,7 @@ Return one JSON object in a fenced `json` block, holding a `findings` array. Eac
 }
 ```
 
-Phrase a fix you are unsure about as a question the author can answer rather than as a change. No other field is permitted. An empty `findings` array is a valid result. A finding carrying a severity, priority, confidence, or rank is rejected on arrival.
+Phrase a fix you are unsure about as a question the author can answer rather than as a change. No other field is permitted. An empty `findings` array is a valid result. A severity, priority, confidence, or rank field is discarded unread; the finding itself is kept.
 
 ---
 
