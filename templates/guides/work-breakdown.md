@@ -11,6 +11,7 @@ This guide defines the process for Work Breakdown, which transforms gathered con
 - *Spec:* Design decisions and constraints that define what is being built. Free-form structure determined by project needs.
 - *Plan:* Stage and Task breakdown with Worker assignments, validation criteria, dependency chains, and Dependency Graph.
 - *`{RULES_FILE}`:* Universal execution-level Rules applied during Task execution.
+- *`.claude/apm-manager.md`:* The rules only the Manager uses, kept out of `{RULES_FILE}` so Workers do not load them.
 - *Requirement quality checklists:* One per approval gate, at `.apm/checklists/spec.md` and `.apm/checklists/plan.md`. Reviewer-owned - the User marks them, you do not.
 
 All context gathered during Context Gathering must be captured across the three planning documents. If you omit gathered context from all three, justify why it is not needed for execution - the Manager and Workers operate from these documents alone. How context maps to each document is governed by §2.1 Workflow Context. Decomposition granularity adapts to project size and complexity - smaller projects warrant lighter breakdown, larger projects may need more detail.
@@ -89,6 +90,20 @@ The Plan defines how work is organized - Stages, Tasks, Worker assignments, depe
 
 **Self-containedness:** Workers' working context is intentionally scoped to their Task Prompt and `{RULES_FILE}` - the Spec, Plan, and external design artifacts are omitted by design. Standards referencing those documents undermine that scoping. Embed content directly.
 
+**Coordinator-only rules:** Every Worker loads the whole of `{RULES_FILE}`, so a rule only the Manager applies costs each Worker context and invites it to act on a rule that is not its own. Such rules go to the coordinator rules file per §2.6 Coordinator Rules File Standards instead.
+
+### 2.6 Coordinator Rules File Standards
+
+The coordinator rules file is `.claude/apm-manager.md`, written at the workspace root. This is its only name: every surface that reads or writes it uses it literally.
+
+**What belongs in it:** project rules that only the Manager applies - how Worker Sessions are launched and by what command, merge and push policy, pacing overrides, review policy, and the `## Coordination` declaration per §4.5 Project Declaration Blocks. A rule belongs here when a Worker could not act on it. A rule a Worker applies, or one it needs to understand why a Task Prompt reads as it does, stays in `{RULES_FILE}`.
+
+**What stays out of it:** everything common to all agents, the other declaration blocks, and anything outside the Manager's coordination work. The file never holds content a Worker needs.
+
+**Who reads it:** the Manager, in full, at session start, after every Handoff and after every recovery or compaction. No Worker instruction, guide or skill leads to it, and `{RULES_FILE}` mentions it in one line that tells every other agent to skip it per §4.3 APM_RULES Block. The installation does not copy it into a Task worktree, and it stays that way: a Worker that is never sent to the file does not load it.
+
+**Format:** per §4.6 Coordinator Rules File.
+
 ---
 
 ## 3. Work Breakdown Procedure
@@ -160,19 +175,23 @@ Perform the following actions per §2.5 `{RULES_FILE}` Standards:
    - **From the Plan:** patterns recurring across multiple Task guidance fields.
    - **From gathered context:** workflow preferences, conventions, or quality requirements from Context Gathering not yet captured in the Spec or the Plan. Version control conventions are excluded - the Manager handles those and appends content to Rules during the start of the Implementation Phase.
    - **Classification:** Separate patterns that apply to all or most Tasks from narrowly Task-specific ones per §2.5 `{RULES_FILE}` Standards. Most projects produce few genuinely universal rules - project-specific constraints and output specifications belong in the Spec or Task guidance even when they apply to multiple Workers.
+   - **Coordinator-only rules:** from the same sources, separate the rules only the Manager applies per §2.6 Coordinator Rules File Standards. They are written to the coordinator rules file, not to the block.
    - **Existing standards:** what `{RULES_FILE}` already contains; reference rather than duplicate.
-   - **Declaration blocks:** any block already declared per §4.5 Project Declaration Blocks, including one recorded during Context Gathering. Writing the APM_RULES block replaces it in full, so a declaration left out here is a mechanism silently switched off. Carry each one into the new block verbatim. When no `## Tracker` block is among them, the block you write in action 3 carries the default `file` tracker.
+   - **Declaration blocks:** any block already declared per §4.5 Project Declaration Blocks, including one recorded during Context Gathering. Writing the APM_RULES block replaces it in full, so a declaration left out here is a mechanism silently switched off. Carry each one into the new block verbatim, except `## Coordination`, which is carried into the coordinator rules file. A `## Coordination` block found in an earlier block moves with the rest of the Manager's rules, and it is not left behind in the block. When no `## Tracker` block is among them, the block you write in action 3 carries the default `file` tracker.
 2. Determine the target file. Ask the User whether the Rules should be version controlled - if yes, the target file is `CLAUDE.md`; if not, it is `{RULES_FILE}`. When the target is `{RULES_FILE}`, recommend adding it to the project `.gitignore` unless it is already listed there.
 3. Read `{RULES_FILE}` and `CLAUDE.md` (or confirm they do not exist), then write the APM_RULES block to the target file per §4.3 APM_RULES Block. The target file ends with exactly one block and the other file ends with none:
    - If the target file already contains a block, replace it in full - the `APM_RULES {` line through the `} //APM_RULES` marker. Otherwise add the block, creating the target file when it does not exist.
    - If the other file contains a block, delete that block from it. The block moves to the file the User chose rather than staying where it was found.
    - If no `## Tracker` block is declared, write the default `file` Tracker block per §4.5 Project Declaration Blocks into the block. Then create `.apm/backlog.md` with the backlog header per §4.5 when it does not exist. When it exists, leave it untouched - it holds the deferred work of earlier sessions.
    - If the size guard moved deliverables out of the objective, create one item for each with the `create` command of the `## Tracker` block now in place.
+   - When action 4 writes the coordinator rules file, write the pointer line per §4.3 APM_RULES Block into the block.
    - Preserve all content outside the block unchanged in both files.
-4. Pause for User review:
+4. Write the coordinator rules file per §4.6 Coordinator Rules File, replacing it in full when it exists and creating it otherwise. When no rule is coordinator-only and no `## Coordination` block is declared, write no file and no pointer line. When the target in action 2 is `{RULES_FILE}`, recommend adding `.claude/apm-manager.md` to the project `.gitignore` as well, unless it is already listed there.
+5. Pause for User review:
    - State Rules are complete and name the file that was written. When a block was replaced in place, state that. When a block was moved, name the file it came from and the file it went to. When the default Tracker was declared, state that and whether `.apm/backlog.md` was created or found in place.
-   - Ask User to review that file for accuracy.
-   - If modifications needed, apply and repeat step 4.
+   - When the coordinator rules file was written, name it too, and say that Workers do not load it.
+   - Ask User to review each file that was written for accuracy.
+   - If modifications needed, apply and repeat step 5.
    - If approved, state Work Breakdown is complete and all planning documents are created. Proceed to `{SKILL_PATH:apm.plan}` §5 Planning Phase Completion.
 
 ---
@@ -287,6 +306,8 @@ APM_RULES {
 
 **Content rules:** No content outside the APM_RULES block unless explicitly requested. Use markdown headings (`##`) for categories. Each standard must be concrete and actionable. Only universal execution-level patterns - not architecture decisions, Task-specific guidance, or coordination decisions. Reference existing standards outside the block rather than duplicating.
 
+**The pointer line.** When the coordinator rules file exists, the block carries exactly one line about it, written as an instruction to everyone but the Manager: `The Manager's rules are in .claude/apm-manager.md; no other agent reads that file.` The line carries no content of the file and no other mention of it appears in the block.
+
 **Write semantics.** The block is a region that gets replaced, never a region that accumulates:
 - The block spans the `APM_RULES {` line through the `} //APM_RULES` marker. Everything outside it is User-managed and is never altered.
 - Both `{RULES_FILE}` and `CLAUDE.md` are searched for an existing block. A session that follows an archived one leaves its block behind, and a Rules file that changed name between sessions leaves that block in the other file - writing without searching both leaves two blocks in place and the wrong one takes effect.
@@ -319,9 +340,11 @@ Each checklist reviews the quality of what its document says, not the implementa
 
 ### 4.5 Project Declaration Blocks
 
-Blocks a project declares inside its APM_RULES block to turn a mechanism on. Other surfaces generate these blocks and read them, and a renamed heading or key raises no error - the mechanism finds nothing, does nothing, and says nothing. The headings and keys below are therefore fixed, and they stay in English whatever language the project writes its own rules in.
+Blocks a project declares inside its APM_RULES block, or inside the coordinator rules file where this section says so, to turn a mechanism on. Other surfaces generate these blocks and read them, and a renamed heading or key raises no error - the mechanism finds nothing, does nothing, and says nothing. The headings and keys below are therefore fixed, and they stay in English whatever language the project writes its own rules in.
 
 Declare only the blocks the project uses. An undeclared block is not a defect: the step that reads it reports that nothing is declared and carries on. The Tracker is the exception - every project that finishes Work Breakdown declares one, and a project that names no other gets the default `file` tracker per §3.3 Rules Analysis.
+
+`## Coordination` is written in the coordinator rules file, not in the APM_RULES block, because only the Manager reads it. Every other block is written in the APM_RULES block.
 
 ```text
 ## Tracker
@@ -397,7 +420,31 @@ Close an item by setting its row's status and its body's state to `closed`, by h
 
 **Ambiguity taxonomy.** Replaces the default categories used during Ambiguity Resolution per `{GUIDE_PATH:context-gathering}` §3.4 Ambiguity Resolution. One category per line.
 
-**External lenses, Lens model, Deltas, Coordination.** Read by surfaces outside this guide. Coordination sets the Manager's dispatch pacing, follow-up limit and Worker model tiers, and every key has a default. Its tier keys - `model_scoped`, `model_standard`, `model_most_capable` - are written only when the project maps a tier to a real model, never with a placeholder value. They are listed here so a project has one place that enumerates every block it can declare.
+**External lenses, Lens model, Deltas, Coordination.** Read by surfaces outside this guide. Coordination sets the Manager's dispatch pacing, follow-up limit and Worker model tiers, every key has a default, and the block lives in the coordinator rules file. Its tier keys - `model_scoped`, `model_standard`, `model_most_capable` - are written only when the project maps a tier to a real model, never with a placeholder value. They are listed here so a project has one place that enumerates every block it can declare.
+
+### 4.6 Coordinator Rules File
+
+**Location:** `.claude/apm-manager.md`
+
+**Markdown Body Template:**
+
+```markdown
+# APM Manager Rules
+
+Part of this project's APM_RULES, kept out of the Rules file so Workers do not load it. Read it in full at session start, after every Handoff, and after every recovery or compaction.
+
+## <Category>
+- <Rule>
+
+## Coordination
+- max_in_flight: 3
+- batch_approval: on
+- follow_up_rounds: 1
+```
+
+**Content rules:** The title and the opening paragraph are written as shown, so the Manager meets the reading rule in the file itself. Categories use `##` headings, and each rule is concrete and actionable, as in §4.3 APM_RULES Block. The `## Coordination` block is written only with the keys the project overrides or maps, in the form and with the meaning per `{GUIDE_PATH:task-assignment}` §4.5 Coordination Declaration, and it is omitted when nothing is declared: every key has a default. The file holds no Worker-facing rule and no content of the Spec or the Plan.
+
+**Write semantics.** The file is replaced whole when Rules are rewritten, never accumulated into, and replacing it is reported to the User by name.
 
 ---
 
@@ -409,6 +456,7 @@ Close an item by setting its row's status and its body's state to `closed`, by h
 - *Skipped approval gate:* Each document has its own analyze-write-approve cycle. The User reviews and approves each document before the next begins. Producing multiple documents without pausing, or proceeding to the next document without User approval, breaks the cycle.
 - *Restating Spec content in Task guidance:* When Task guidance repeats design decisions already in the Spec, both you and the Manager maintain redundant content that can diverge. Reference the Spec section in Task guidance - the Manager reads both documents and integrates Spec content into Task Prompts during extraction.
 - *Rules that reference coordination-level documents:* Workers should not be aware of the Spec, Plan, Tracker, or Index. A rule that says "per the Spec" or "as defined in the Plan" references documents the Worker has never read. Embed the content directly.
+- *Manager rules in the Rules file:* A dispatch command, a merge policy or a pacing override written into `{RULES_FILE}` is loaded by every Worker, which has no use for it. Write it to the coordinator rules file per §2.6 Coordinator Rules File Standards.
 - *Misplaced notes:* Work structure observations (parallelism, dispatch patterns, decomposition rationale) belong in Plan notes, not Spec notes. Project environment observations (workspace constraints, version control patterns) belong in Spec notes, not Plan notes.
 - *Notes as instructions:* Notes inform the Manager's awareness, not its actions. Observations about what exists and why, not directives about what to do.
 - *Analysis presented as predetermined:* The User audits decomposition from the chat, so show the evidence and alternatives behind each conclusion, not only the conclusion.

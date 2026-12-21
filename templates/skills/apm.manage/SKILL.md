@@ -28,6 +28,7 @@ Perform the following actions:
    - `.apm/plan.md` - project structure, Stages, Tasks, agents
    - `.apm/spec.md` - design decisions and constraints
    - `{RULES_FILE}` - Rules
+   - `.claude/apm-manager.md` - the Manager's own rules, read in full when it exists. Workers do not load it, so a rule in it is yours alone to apply. It also carries the `## Coordination` declaration.
    - `{GUIDE_PATH:task-assignment}` - Task Prompt construction
    - `{GUIDE_PATH:task-review}` - Task Review, review outcomes, planning document modifications
    - `{SKILL_PATH:apm-communication}` - Message Bus protocol

@@ -19,7 +19,7 @@ All necessary guides are available in `{GUIDES_DIR}/`. **Read every referenced d
 Read the following skill:
 - `{SKILL_PATH:apm-communication}` - agent communication standards
 
-You will create or update `{RULES_FILE}` at workspace root with Rules during Work Breakdown, and write the requirement quality checklists under `.apm/checklists/`.
+You will create or update `{RULES_FILE}` at workspace root with Rules during Work Breakdown, write the rules only the Manager applies to `.claude/apm-manager.md` so Workers do not load them, and write the requirement quality checklists under `.apm/checklists/`.
 
 **Initiation context from User:** {ARGS}
 
