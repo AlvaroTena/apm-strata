@@ -53,9 +53,10 @@ let project;
  *
  * @param {Object} toolInput - The tool_input object the payload carries.
  * @param {string} toolName - The tool being gated.
- * @param {{cwd?: string, projectDir?: string}} options - The payload's working
- *   directory (the project by default) and the CLAUDE_PROJECT_DIR to run under
- *   (unset by default, whatever the surrounding environment holds).
+ * @param {{cwd?: string, projectDir?: string, pathPrefix?: string}} options -
+ *   The payload's working directory (the project by default), the
+ *   CLAUDE_PROJECT_DIR to run under (unset by default, whatever the surrounding
+ *   environment holds), and a directory put first on PATH.
  * @returns {{status: number, stderr: string}} Exit status and reason.
  */
 function runGate(toolInput, toolName = 'Write', options = {}) {
@@ -71,6 +72,7 @@ function runGate(toolInput, toolName = 'Write', options = {}) {
     const env = { ...process.env };
     delete env.CLAUDE_PROJECT_DIR;
     if (options.projectDir) env.CLAUDE_PROJECT_DIR = options.projectDir;
+    if (options.pathPrefix) env.PATH = `${options.pathPrefix}${path.delimiter}${env.PATH}`;
     execFileSync('sh', [gate], { input: payload, encoding: 'utf8', stdio: 'pipe', env });
     return { status: 0, stderr: '' };
   } catch (error) {
@@ -634,7 +636,9 @@ describe('dispatch gate: emptying and copying between buses', () => {
     ['truncate --size 0', `truncate --size 0 ${BUS_FILE}`],
     ['truncate behind a path', `truncate -s 0 /w/${BUS_FILE}`],
     ['cp bus to a mailbox file', `cp ${BUS_FILE} /w/${BUS_FILE}`],
-    ['cp a mailbox file to the bus', `cp /w/${BUS_FILE} ${BUS_FILE}`],
+    ['cp a mailbox file to the bus', `cp .claude/worktrees/parcel-app/review-agent-2.9/${BUS_FILE} ${BUS_FILE}`],
+    ['cp a mailbox file named through a variable', `W=$PWD/.claude/worktrees/parcel-app/review-agent-2.9; cp $W/${BUS_FILE} ${BUS_FILE}`],
+    ['cp from a session worktree under .apm', `cp .apm/worktrees/fix-parcel-router/${BUS_FILE} ${BUS_FILE}`],
     ['cp bus to a mailbox directory', `cp ${BUS_FILE} /w/.apm/bus/review-agent/`],
     ['cp with flags', `cp -f -p ${BUS_FILE} /w/${BUS_FILE}`],
     ['cp with quoted paths', `cp "${BUS_FILE}" "/w/${BUS_FILE}"`],
@@ -704,5 +708,241 @@ describe('dispatch gate: project root', () => {
     expect(
       dispatch({ cwd: project, projectDir: path.join(project, 'no-such-directory') }).status
     ).toBe(0);
+  });
+});
+
+/**
+ * Shapes taken from real coordinator sessions: the commands the earlier rule
+ * blocked although they wrote nothing to a Task Bus, and the ones that did
+ * write one. Paths and text are invented; only the shape of each command is
+ * kept.
+ */
+describe('dispatch gate: commands that name the Task Bus without writing it', () => {
+  it.each([
+    [
+      'a message body that names it, piped to python3',
+      `orca orchestration send --to dispatch:ctx_1 --subject "2.3 follow-up" --body "A follow-up Task is available at ${BUS_FILE}. Execute it." --json | python3 -c "import json,sys;print(json.load(sys.stdin)['result'])"`
+    ],
+    [
+      'a message body that holds a redirect into it',
+      `orca orchestration send --body "never run echo x > ${BUS_FILE} from the shell"`
+    ],
+    [
+      'python3 parsing JSON next to a read of it',
+      `W=/w/parcel-app-2.3 && orca worktree list --json | python3 -c "import json,sys;print(len(json.load(sys.stdin)))" && cmp ${BUS_FILE} $W/${BUS_FILE}`
+    ],
+    [
+      'python3 editing the Tracker next to a copy back from a mailbox',
+      `cp .claude/worktrees/parcel-app/review-agent-2.9/${BUS_FILE} ${BUS_FILE} && python3 - <<'PY'\np='.apm/tracker.md'\ns=open(p).read()\nopen(p,'w').write(s.replace('open','done'))\nPY`
+    ],
+    [
+      'a sed -n read next to python3 on the Tracker',
+      `python3 .apm/tools/tracker.py --close 2.3; sed -n 14,200p ${BUS_FILE}`
+    ],
+    ['a copy to the review folder', `R=.apm/review/02-03 && mkdir -p $R && cp ${BUS_FILE} $R/task.md`],
+    [
+      'a copy to the review folder next to python3',
+      `R=.apm/review/02-03; cp ${BUS_FILE} $R/task.md; python3 -c "import json;print(json.load(open('$R/meta.json')))"`
+    ],
+    [
+      'a python3 heredoc that reads it and writes elsewhere',
+      `python3 - <<'PY'\nt=open('${BUS_FILE}').read()\nopen('.apm/review/02-03/criteria.md','w').write(t.split('## Validation')[1])\nPY`
+    ],
+    [
+      'a python3 heredoc that reads it and prints',
+      `python3 - <<'PY'\nimport sys\ns=open('${BUS_FILE}').read()\nsys.stdout.write(s[:200])\nPY`
+    ],
+    [
+      'node reading it',
+      `node -e "const s=require('fs').readFileSync('${BUS_FILE}','utf8');console.log(s.length)"`
+    ],
+    [
+      'a heredoc that writes a helper script naming it',
+      `cat > /tmp/fill-worktree.sh <<'SH'\n#!/bin/sh\nSLUG="$1"; WT="$2"\ncp ".apm/bus/$SLUG/task.md" "$WT/.apm/bus/$SLUG/task.md"\nSH`
+    ],
+    [
+      'a heredoc note that names it',
+      `cat > .apm/review/02-03/triage.md <<'MD'\n| id | decision |\n|---|---|\n| a-1 | follow-up in ${BUS_FILE} |\nMD`
+    ],
+    [
+      'a read and a launch text piped to a cockpit',
+      `grep -c "task: 3" /w/${BUS_FILE} && sed 's/<slug>/review-agent/g' .claude/apm-launch.md | orca orchestration worker-start --spec-file -`
+    ],
+    ['an input redirect from it', `python3 -c "import sys;print(sys.stdin.read()[:80])" < ${BUS_FILE}`],
+    ['a word count over every bus', 'wc -c .apm/review/02-0[12]/source.md .apm/bus/*/task.md']
+  ])('lets %s pass', (_name, command) => {
+    expect(runBash(command).status).toBe(0);
+  });
+});
+
+describe('dispatch gate: commands that write the Task Bus', () => {
+  it.each([
+    ['a heredoc into a mailbox', `cat > $W/${BUS_FILE} <<'EOF'\n---\nstage: 1\nEOF`],
+    ['a heredoc whose operator comes first', `cat <<'EOF' > ${BUS_FILE}\n---\nstage: 1\nEOF`],
+    ['tee into a mailbox', `printf '%s' "$P" | tee $W/${BUS_FILE} >/dev/null`],
+    ['sed -i after a newline', `cd /work/parcel-app\nsed -i '' 's/8 files/9 files/' ${BUS_FILE} 2>/dev/null; true`],
+    [
+      'a python3 heredoc that rewrites it through a variable',
+      `python3 - <<'EOF'\np='${BUS_FILE}'; s=open(p).read()\ns=s.replace("old step","new step")\nopen(p,'w').write(s)\nEOF`
+    ],
+    [
+      'a python3 heredoc that writes it through pathlib',
+      `python3 - <<'EOF'\nfrom pathlib import Path\nbus = Path('${BUS_FILE}')\nbus.write_text(bus.read_text() + 'more')\nEOF`
+    ],
+    [
+      'a python3 heredoc that writes the file passed as an argument',
+      `python3 - ${BUS_FILE} <<'EOF'\nimport sys\nopen(sys.argv[1],'w').write('x')\nEOF`
+    ],
+    [
+      'node writing it through a variable',
+      `node -e "const fs=require('fs');const p='${BUS_FILE}';fs.writeFileSync(p, fs.readFileSync(p,'utf8')+'x')"`
+    ],
+    ['ruby writing it', `ruby -e "File.write('${BUS_FILE}', 'x')"`],
+    ['perl opening it for writing', `perl -e 'open(my $f, ">", "${BUS_FILE}"); print $f "x"'`],
+    ['bash -c with a redirect', `bash -c 'cat /tmp/p.md > ${BUS_FILE}'`],
+    ['a heredoc fed to sh', `sh <<'EOF'\necho x > ${BUS_FILE}\nEOF`],
+    ['eval with a redirect', `eval "echo x > ${BUS_FILE}"`],
+    ['tee inside a command substitution', `x=$(tee ${BUS_FILE} < /tmp/p.md)`],
+    ['a redirect behind a file descriptor', `echo x 2>/dev/null > ${BUS_FILE}`],
+    ['a clobbering redirect', `echo x >| ${BUS_FILE}`],
+    ['a redirect of both streams', `echo x &> ${BUS_FILE}`],
+    ['rsync from outside the bus', `rsync -a /tmp/p.md ${BUS_FILE}`],
+    ['cp with a target directory option', `cp -t /w /tmp/p.md && cp --target-directory=x /tmp/p.md && cp /tmp/p.md ${BUS_FILE}`]
+  ])('blocks %s', (_name, command) => {
+    const { status, stderr } = runBash(command);
+
+    expect(status).toBe(2);
+    expect(stderr).toContain('review-agent/task.md');
+  });
+});
+
+describe('dispatch gate: code that runs inside the command', () => {
+  it.each([
+    ['shell code piped to sh', `echo 'echo hi > ${BUS_FILE}' | sh`],
+    ['shell code piped to bash', `printf '%s\\n' 'cat /tmp/p.md > ${BUS_FILE}' | bash`],
+    ['a heredoc piped to sh', `cat <<EOF | sh\necho hi > ${BUS_FILE}\nEOF`],
+    ['bash reading /dev/stdin from a heredoc', `bash /dev/stdin <<EOF\necho hi > ${BUS_FILE}\nEOF`],
+    ['python3 reading /dev/stdin from a heredoc', `python3 /dev/stdin <<EOF\nopen("${BUS_FILE}","w").write("x")\nEOF`],
+    ['python3 code piped in', `echo 'open("${BUS_FILE}","w").write("x")' | python3`],
+    ['source from a here-string', `. /dev/stdin <<< 'echo hi > ${BUS_FILE}'`],
+    ['source from a process substitution', `source <(echo 'echo hi > ${BUS_FILE}')`],
+    ['a substitution inside double quotes', `echo "$(cat /tmp/p.md > ${BUS_FILE})"`],
+    ['backticks inside double quotes', 'echo "`cat /tmp/p.md > ' + BUS_FILE + '`"'],
+    ['an assignment from a substitution', `x="$(echo hi | tee ${BUS_FILE})"`],
+    ['a substitution in an unquoted heredoc', `cat <<EOF\n$(echo hi > ${BUS_FILE})\nEOF`],
+    ['backticks in an unquoted heredoc', `cat <<EOF\n\`echo hi > ${BUS_FILE}\`\nEOF`],
+    ['a $-quoted escape before a redirect', `echo $'\\'' > ${BUS_FILE}`],
+    ['bash -c after --', `bash -c -- "echo hi > ${BUS_FILE}"`],
+    ['bash -o pipefail -c', `bash -o pipefail -c "echo hi > ${BUS_FILE}"`],
+    ['bash +o and -O before -c', `bash +o posix -O extglob -c "echo hi > ${BUS_FILE}"`],
+    ['a flag cluster ending in c', `bash -ec "echo hi > ${BUS_FILE}"`],
+    ['nested code beyond what the gate reads', `${'eval :; '.repeat(20)}sh -c 'echo hi > ${BUS_FILE}'`],
+    ['a quote left open', `echo "unterminated > ${BUS_FILE}`]
+  ])('blocks %s', (_name, command) => {
+    expect(runBash(command).status).toBe(2);
+  });
+
+  it.each([
+    ['a quoted heredoc that holds a substitution', `cat <<'EOF'\n$(echo hi > ${BUS_FILE})\nEOF`],
+    ['a commit message read from a quoted heredoc', `git commit -F - <<'EOF'\nfix: never echo hi > ${BUS_FILE}\nEOF`]
+  ])('lets %s pass', (_name, command) => {
+    expect(runBash(command).status).toBe(0);
+  });
+});
+
+describe('dispatch gate: interpreters', () => {
+  it.each([
+    ['python3 -Ic', `python3 -Ic 'open("${BUS_FILE}","w").write("x")'`],
+    ['python3 -uc', `python3 -uc 'open("${BUS_FILE}","w").write("x")'`],
+    ['python3 -E -c', `python3 -E -c 'open("${BUS_FILE}","w").write("x")'`],
+    ['python3 os.open', `python3 -c 'import os;fd=os.open("${BUS_FILE}",os.O_WRONLY);os.write(fd,b"x")'`],
+    ['python3 os.system', `python3 -c 'import os; os.system("echo hi > ${BUS_FILE}")'`],
+    ['python3 subprocess', `python3 -c 'import subprocess; subprocess.run(["cp","/tmp/p.md","${BUS_FILE}"])'`],
+    ['python3 writing through a second variable', `python3 -c 'P = "${BUS_FILE}"; Q=P; open(Q,"w").write("x")'`],
+    ['python3 open split over lines', `python3 -c 'f = open(\n"${BUS_FILE}",\n"w")\nf.write("x")'`],
+    ['a python3 script given the file', `python3 script.py ${BUS_FILE}`],
+    ['a python3 module given the file', `python3 -m json.tool /tmp/p.json ${BUS_FILE}`],
+    ['node --eval=', `node --eval='require("fs").writeFileSync("${BUS_FILE}","x")'`],
+    ['node openSync for writing', `node -e 'require("fs").openSync("${BUS_FILE}","w")'`],
+    ['node child_process', `node -e 'require("child_process").execSync("cp /tmp/p.md ${BUS_FILE}")'`],
+    ['node cpSync', `node -e 'require("fs").cpSync("/tmp/p.md","${BUS_FILE}")'`],
+    ['ruby -we', `ruby -we 'File.write("${BUS_FILE}","x")'`],
+    ['ruby binwrite', `ruby -e 'IO.binwrite("${BUS_FILE}","x")'`],
+    ['ruby system', `ruby -e 'system("cp /tmp/p.md ${BUS_FILE}")'`],
+    ['perl -we', `perl -we 'open(F, ">", "${BUS_FILE}"); print F "x"'`],
+    ['perl -0777pi -e', `perl -0777pi -e 's/a/b/' ${BUS_FILE}`],
+    ['an awk program that prints into it', `awk 'BEGIN{print "x" > "${BUS_FILE}"}'`],
+    ['an awk program that runs a command', `awk 'BEGIN{system("echo hi > ${BUS_FILE}")}'`]
+  ])('blocks %s', (_name, command) => {
+    expect(runBash(command).status).toBe(2);
+  });
+
+  it.each([
+    ['python3 printing it', `python3 -c 'print(open("${BUS_FILE}").read())'`],
+    ['python3 replacing text in what it read', `python3 -c 'f=open("${BUS_FILE}"); data=f.read(); print(data.replace("a","b"))'`],
+    ['python3 searching what it read for "open("', `python3 -c 'import re; t=open("${BUS_FILE}").read(); print(re.findall("open(", t))'`],
+    ['python3 pathlib read_text', `python3 -c 'import pathlib; print(pathlib.Path("${BUS_FILE}").read_text())'`],
+    ['ruby File.read', `ruby -e 'puts File.read("${BUS_FILE}")'`],
+    ['awk reading it', `awk '/^## /{print}' ${BUS_FILE}`]
+  ])('lets %s pass', (_name, command) => {
+    expect(runBash(command).status).toBe(0);
+  });
+});
+
+describe('dispatch gate: what a copy may come from', () => {
+  it.each([
+    ['a path outside the project that ends like a bus', `cp /tmp/evil/${BUS_FILE} ${BUS_FILE}`],
+    ['a path that climbs out of the project', `cp ../other/${BUS_FILE} ${BUS_FILE}`],
+    ['a source assembled from an unknown variable', `cp $SOMEWHERE/${BUS_FILE} ${BUS_FILE}`]
+  ])('blocks a copy from %s', (_name, command) => {
+    expect(runBash(command).status).toBe(2);
+  });
+
+  it.each([
+    ['the project bus with a variable agent', `cp .apm/bus/$slug/task.md .claude/worktrees/parcel-app/review-agent-2.9/.apm/bus/$slug/task.md`],
+    ['a mailbox under a repository of an umbrella folder', `W=couriers/.claude/worktrees/couriers/review-agent-2.9; cp $W/${BUS_FILE} ${BUS_FILE}`],
+    ['an absolute path under the project', `cp "$PWD/.claude/worktrees/parcel-app/review-agent-2.9/${BUS_FILE}" ${BUS_FILE}`]
+  ])('lets a copy from %s pass', (_name, command) => {
+    expect(runBash(command).status).toBe(0);
+  });
+});
+
+describe('dispatch gate: commands it cannot classify', () => {
+  it.each([
+    ['ln', `ln -sf /tmp/p.md ${BUS_FILE}`],
+    ['curl -o', `curl -o ${BUS_FILE} http://example.test/p.md`],
+    ['xargs', `echo hi | xargs -0 tee ${BUS_FILE}`],
+    ['a wrapped tee', `echo hi | timeout 5 tee ${BUS_FILE}`],
+    ['find -exec with a shell', `find .apm/bus -path ${BUS_FILE} -exec sh -c 'echo hi > "$1"' _ {} \\;`]
+  ])('blocks %s that names it', (_name, command) => {
+    expect(runBash(command).status).toBe(2);
+  });
+
+  it.each([
+    ['find -newer', `find .apm/memory -newer ${BUS_FILE} -type f | head`],
+    ['find -exec ls', `find .apm -type f -newer ${BUS_FILE} -exec ls -l {} +`],
+    ['a wrapped message', `timeout 60 orca orchestration send --body "A follow-up is at ${BUS_FILE}."`],
+    ['a loop over every bus', 'for f in .apm/bus/*/task.md; do head -3 "$f"; done']
+  ])('lets %s pass', (_name, command) => {
+    expect(runBash(command).status).toBe(0);
+  });
+
+  it('blocks when the command reader fails, rather than letting the command through', async () => {
+    // An awk that dies on the gate's command reader and works for the rest,
+    // as an awk that cannot compile that program does.
+    const shim = path.join(project, 'shim');
+    const realAwk = execFileSync('sh', ['-c', 'command -v awk'], { encoding: 'utf8' }).trim();
+    await fs.outputFile(
+      path.join(shim, 'awk'),
+      `#!/bin/sh\ncase "$*" in *APM_COMMAND*) exit 2 ;; esac\nexec ${realAwk} "$@"\n`
+    );
+    await fs.chmod(path.join(shim, 'awk'), 0o755);
+
+    const blocked = runGate({ command: `cat ${BUS_FILE}` }, 'Bash', { pathPrefix: shim });
+    const unrelated = runGate({ command: 'echo hi > /tmp/out.txt' }, 'Bash', { pathPrefix: shim });
+
+    expect(blocked.status).toBe(2);
+    expect(blocked.stderr).toContain('could not read the command');
+    expect(unrelated.status).toBe(0);
   });
 });
