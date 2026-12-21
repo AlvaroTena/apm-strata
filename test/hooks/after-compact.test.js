@@ -291,7 +291,7 @@ describe('after-compaction notice: a Worker launched from a cockpit', () => {
   it.each([
     ['cat', 'cat .claude/skills/apm.work/SKILL.md'],
     ['cat after cd', 'cd /work/parcel-app && cat .claude/skills/apm.work/SKILL.md'],
-    ['sed -n', "sed -n '1,200p' /work/parcel-app/.claude/skills/apm.work/SKILL.md"],
+    ['less', 'less /work/parcel-app/.claude/skills/apm.work/SKILL.md'],
     ['head on a later line', 'ls .claude/skills\nhead -n 80 .claude/skills/apm.work/SKILL.md'],
     ['cat of several files', 'cat .apm/bus/parcel-agent/task.md .claude/skills/apm.work/SKILL.md']
   ])('recognises a Bash read with %s', async (_name, command) => {
@@ -333,7 +333,11 @@ describe('after-compaction notice: a Worker launched from a cockpit', () => {
     ['grep for the word cat', 'grep -n cat .claude/skills/apm.work/SKILL.md'],
     ['a reader name inside a word', 'concat .claude/skills/apm.work/SKILL.md'],
     ['ls', 'ls -la .claude/skills/apm.work/SKILL.md'],
-    ['a skill that is not a role', 'cat .claude/skills/apm.recover/SKILL.md']
+    ['a skill that is not a role', 'cat .claude/skills/apm.recover/SKILL.md'],
+    ['sed -n', "sed -n '1,200p' .claude/skills/apm.work/SKILL.md"],
+    ['sed -i', "sed -i '' 's/old/new/' .claude/skills/apm.work/SKILL.md"],
+    ['a commit message that names it', 'git commit -m "Tighten .claude/skills/apm.work/SKILL.md"'],
+    ['a reader of another file before a separator', 'cat notes.txt && vim .claude/skills/apm.work/SKILL.md']
   ])('ignores a Bash command that is %s', async (_name, command) => {
     expect(noticeFor(await transcriptOf('bash-other', [bash(command)]))).toBeNull();
   });
@@ -388,5 +392,77 @@ describe('after-compaction notice: a continuation transcript', () => {
     const b = await transcriptOf('loop-b', [...continuationHead('a1'), reply('b1')]);
 
     expect(noticeFor(b)).toBeNull();
+  });
+});
+
+/** The record Claude Code writes for an earlier notice of this hook. */
+const earlierNotice = (text, uuid) => ({
+  type: 'attachment',
+  attachment: {
+    type: 'hook_additional_context',
+    content: [
+      'The full conversation from before this compaction is kept in the transcript file.',
+      text
+    ],
+    hookName: 'SessionStart',
+    hookEvent: 'SessionStart'
+  },
+  uuid
+});
+
+describe('after-compaction notice: its own earlier notice', () => {
+  it('reads the role from an earlier notice in the same transcript', async () => {
+    const coordinator = await transcriptOf('earlier', [
+      earlierNotice(
+        'The context of this session was compacted. The APM recovery procedure is in .claude/skills/apm.recover/SKILL.md; it is read as a file because the model cannot invoke that skill. In APM, the coordinator rereads the assignment step after a compaction and writes the Task Bus only with the Write or Edit tool.',
+        'n1'
+      )
+    ]);
+
+    expect(noticeFor(coordinator)).toContain('Write or Edit tool');
+  });
+
+  it('resolves a chain of seven continuations through the nearest earlier notice', async () => {
+    // The role record sits far back; each continuation carries the notice of
+    // the compaction that opened it.
+    await transcriptOf('c0', [bash('cat .claude/skills/apm.work/SKILL.md', 'b0'), reply('a0')]);
+    const workerNotice =
+      'The context of this session was compacted. The APM recovery procedure is in .claude/skills/apm.recover/SKILL.md; it is read as a file because the model cannot invoke that skill. In APM, a Worker rereads its Task Prompt, in its Task Bus .apm/bus/<agent>/task.md, before it continues the Task.';
+    let last;
+    for (let i = 1; i <= 7; i++) {
+      last = await transcriptOf(`c${i}`, [
+        ...continuationHead(`a${i - 1}`),
+        earlierNotice(workerNotice, `n${i}`),
+        reply(`a${i}`)
+      ]);
+    }
+    const next = await transcriptOf('c8', [...continuationHead('a7'), reply('a8')]);
+
+    expect(noticeFor(last)).toMatch(/Worker rereads/);
+    expect(noticeFor(next)).toMatch(/Worker rereads/);
+  });
+
+  it('ignores the notice text quoted outside its own record', async () => {
+    const transcript = await transcriptOf('quoted', [
+      prompt('Why does the hook say "In APM, a Worker rereads its Task Prompt"?'),
+      reply('a1')
+    ]);
+
+    expect(noticeFor(transcript)).toBeNull();
+  });
+});
+
+describe('after-compaction notice: the first prompt after a summary', () => {
+  it('does not take a compaction summary for the first prompt', async () => {
+    const transcript = await transcriptOf('summary', [
+      ...continuationHead('gone'),
+      {
+        ...prompt('This session continues an earlier one. It read .claude/skills/apm.work/SKILL.md.', 's1'),
+        isCompactSummary: true
+      },
+      reply('a1')
+    ]);
+
+    expect(noticeFor(transcript)).toBeNull();
   });
 });
