@@ -8,7 +8,7 @@ This guide defines how you review Task results, determine review outcomes, modif
 
 ### 1.1 Outputs
 
-- *Staged review material:* `.apm/review/<stage>-<task>/`, written once per review and read by the lenses.
+- *Staged review material:* `.apm/review/<stage>-<task>/`, written once per Task, on its first report, and read by the lenses.
 - *Triage record:* `triage.md` in that directory, one row per finding, with your verdict and the bucket you routed it to.
 - *Stage summaries:* Appended to the Index after each Stage completion.
 - *Updated Tracker:* Updated after each review cycle to reflect Task state changes, readiness changes, merge state, and coordination context.
@@ -40,16 +40,22 @@ The outcome comes out of triage, not out of your own reading of the deliverable 
 
 **The four outcomes.** Triage routes each group of findings into a bucket, and the buckets are the outcomes - the same four names, so nothing is translated between the two. There is no fifth:
 
-- *accept* - nothing actionable survived verification. The Task stands and the next Tasks proceed.
-- *follow-up* - the Task goes back with refined instructions, to its own session per `{GUIDE_PATH:task-assignment}` §3.4 Follow-Up Task Prompt Construction, carrying the group's findings. If the Worker also left changes uncommitted, say so in the follow-up.
+- *accept* - nothing that meets the follow-up bar survived verification. Real findings below the bar - robustness, unlikely edge cases, style, naming - are accepted with a one-line note in `triage.md`. The Task stands and the next Tasks proceed.
+- *follow-up* - the group breaks an acceptance criterion of the Task, or gives a wrong result in a case the Task is meant to handle. That is the bar, and nothing below it goes back. The Task returns with refined instructions to its own session per `{GUIDE_PATH:task-assignment}` §3.4 Follow-Up Task Prompt Construction, carrying the group's findings. If the Worker also left changes uncommitted, say so in the follow-up.
 - *plan* - the work is in scope but the planning documents are wrong about it, so they change per §3.4 Planning Document Modification. Deficiencies discovered in previously-Done work land here too: the original Task stays Done, and a new Task is created through Plan modification per §2.3 Planning Document Modification Standards, referencing the original, carrying the discovery context, and stating what needs correcting. Decide a cascade of this size with the User.
-- *defer* - the finding is real but outside what the Spec set out to build. It is recorded where a backlog can outlive the session, per §3.6 Deferral, citing the finding's `id`.
+- *defer* - the finding is real but outside what the Spec set out to build, or below the follow-up bar and worth its own work later. It is recorded where a backlog can outlive the session, per §3.6 Deferral, citing the finding's `id`.
 
-A review whose groups routed to more than one bucket has more than one outcome, and each is carried out. The Task's own state follows the most demanding of them: a Task with any `follow-up` group is not Done.
+A review whose groups routed to more than one bucket has more than one outcome, and each is carried out. The Task's own state follows the most demanding of them: a Task with any `follow-up` group is not Done. A Task whose only open findings sit below the bar is Done.
 
-Choosing between *plan* and *defer* is a question about the Spec, not about effort: work the Spec's objective covers is replanned, work it does not is deferred. When a finding looks like both, it is usually two findings.
+For a finding that meets the follow-up bar, choosing between *plan* and *defer* is a question about the Spec, not about effort: work the Spec's objective covers is replanned, work it does not is deferred. When a finding looks like both, it is usually two findings.
 
-Small contained actions (follow-ups for isolated issues, minor planning document corrections) can be executed immediately during the review cycle - present findings to the User for awareness after acting. When changes are significant enough to affect project direction or scope, pause for User approval per §2.3 Planning Document Modification Standards.
+Small contained actions (follow-ups for isolated issues, minor planning document corrections) can be executed immediately during the review cycle - report them in the Task's brief after acting. When changes are significant enough to affect project direction or scope, pause for User approval per §2.3 Planning Document Modification Standards.
+
+**Rounds are limited.** A Task gets at most `follow_up_rounds` follow-ups, one by default, per `{GUIDE_PATH:task-assignment}` §4.5 Coordination Declaration. When a finding that meets the bar is still unresolved after the last one, stop and ask the User whether it becomes a new Task or is accepted as is. An amendment the User asks for is not a review round.
+
+**Lenses run once per Task,** on its first report. A follow-up's report gets no staging and no lenses: go to the location each finding it carried cites, establish whether it is resolved, and record that in the original `triage.md` per §3.2 Delegated Review. Read nothing beyond those locations. A second full review of a correction reviews the whole Task again to check a handful of lines.
+
+**Review is proportional to the deliverable.** Code, migrations, and texts that are published or binding get every lens that applies. Records of operations already executed, runbooks of those operations, and internal research get the acceptance lens alone. The selection itself is in `review-procedure.md` alongside `{SKILL_PATH:apm.manage}`.
 
 ### 2.3 Planning Document Modification Standards
 
@@ -63,11 +69,11 @@ Several Worker sessions run at once and their reports arrive on their own. Coord
 
 **Stop on arrival.** A report means that session's attempt is finished. Stop the session before anything else: it stops consuming resources and keeps its conversation, and resuming a session that is still running produces a copy instead. Stopping is a prerequisite for the correction step, not a courtesy.
 
-**Immediate reassessment:** After processing each report, reassess readiness and continue to dispatch assessment in the same turn, within the Stage the User already approved. The only reasons to pause are when no Tasks are Ready or when a modification requires User collaboration per §2.2 Review Outcome Standards.
+**Immediate reassessment:** After processing each report, reassess readiness and continue to dispatch assessment in the same turn, within the batch the User already approved and the pacing in `{GUIDE_PATH:task-assignment}` §2.4 Dispatch Standards. The only reasons to pause are when no Tasks are Ready, when a question to the User is still open, or when a modification requires User collaboration per §2.2 Review Outcome Standards.
 
 **Async report handling:** Reports arrive in any order. Process each as it comes - stop the session, complete the review, merge if needed, reassess readiness, dispatch newly Ready Tasks.
 
-**Brief the User after each review.** Say what the Task produced, what the review concluded, and what happens next. This is a report, not a request: proceed in the same turn. The Task's session stays stopped but alive until the next cycle per §2.5 Merge Standards, so a correction the User calls for after reading the brief still goes to that session per `{GUIDE_PATH:task-assignment}` §3.4 Follow-Up Task Prompt Construction. Say so in the brief when the Task is one the User may want to change.
+**Brief the User once per Task,** when it is Done or when it needs the User's decision - never per round. Dispatch a follow-up without asking or briefing. Say what the Task produced, the rounds it took, what the review concluded, and what happens next, and list every real finding left unfixed - accepted with a note or deferred - one line each with its `id`, so the User can overturn any of them. Briefs written in the same wake go out in one message per `{GUIDE_PATH:task-assignment}` §2.4 Dispatch Standards. This is a report, not a request: proceed in the same turn. The Task's session stays stopped but alive until the next cycle per §2.5 Merge Standards, so a correction the User calls for after reading the brief still goes to that session per `{GUIDE_PATH:task-assignment}` §3.4 Follow-Up Task Prompt Construction. Say so in the brief when the Task is one the User may want to change.
 
 **Wait state:** When no Tasks are Ready but sessions are still working, say what was processed and what is outstanding. Nothing is required of the User - the remaining reports arrive by themselves.
 
@@ -141,7 +147,7 @@ Execute when a Worker session's trigger names its Report Bus, or when the User r
 Perform the following actions:
 1. Read the APM_RULES block from `{RULES_FILE}`, or from `CLAUDE.md` when that file does not contain it.
 2. Stop the reporting session by its short id per §2.4 Session Coordination Standards.
-3. Collect the session's mailbox into the shared `.apm/` per `{SKILL_PATH:apm-communication}` §4.5 Worktree Mailbox, by terminal copy from `<checkout>/.claude/worktrees/<session name>/.apm/`: the Report Bus to `.apm/review/<stage>-<task>/report.md`, both numbers zero-padded, and the Task Log, `handoff.md`, any new Handoff Log and the change directory of any spec delta to their shared paths. Then mirror the Task Bus and clear the mailbox's Report Bus. When another session of the same domain was collected while this one ran, the shared `handoff.md` has moved on since it was copied in: merge this session's changes into it instead of overwriting it. Then read the report from `.apm/review/<stage>-<task>/report.md`. Never collect it to the shared `.apm/bus/<agent-slug>/report.md`: two sessions of the same domain share that path, and the second collection would overwrite a report nobody has read. A follow-up's report replaces the previous round's at the same path, which the previous review has already read.
+3. Collect the session's mailbox into the shared `.apm/` per `{SKILL_PATH:apm-communication}` §4.5 Worktree Mailbox, by terminal copy from `<checkout>/.claude/worktrees/<session name>/.apm/`: the Report Bus to `.apm/review/<stage>-<task>/report.md` for the Task's first report, or to `report-r<N>.md` beside it for round `<N>` - `report-r2.md` for the first follow-up, `<N>` being one more than the report files already there - both numbers zero-padded, and the Task Log, `handoff.md`, any new Handoff Log and the change directory of any spec delta to their shared paths. Then mirror the Task Bus and clear the mailbox's Report Bus. When another session of the same domain was collected while this one ran, the shared `handoff.md` has moved on since it was copied in: merge this session's changes into it instead of overwriting it. Then read the report from the path you collected it to. Never collect it to the shared `.apm/bus/<agent-slug>/report.md`: two sessions of the same domain share that path, and the second collection would overwrite a report nobody has read. Never collect a round over an earlier one either: each report is the record of what that round was asked to fix and what it claims to have done.
 4. Check whether the report says the Task is unfinished with a continuation pending - a session that ran out of context part-way through. If so, verify the Handoff Log exists and note it in Worker tracking. The Task is not Done: launch a replacement session for it rather than reviewing it as complete. No dependency context changes, because every Task already receives full context for every dependency per `{GUIDE_PATH:task-assignment}` §2.1 Dependency Context Standards.
 5. Check for auto-compaction indication - a Worker that recovered from auto-compaction notes it in the Task Report. If detected, update Worker tracking Notes in the Tracker (e.g., "auto-compacted, recovered") and say so in `context.md` when staging, so the lenses know part of the Task Log's account is reconstructed rather than first-hand.
 6. Update dispatch tracking: mark this Worker as available, note completed Task(s) for readiness assessment.
@@ -153,13 +159,14 @@ Execute after report processing. Stage the material, run the lenses on it, and t
 
 Perform the following actions:
 1. Confirm the Task Log carries a `## Claims` section per §2.1 Delegated Review Standards. A heading check is enough. When it is missing, the log is incomplete: return it to the Task's session as a follow-up and stop here.
-2. Read `review-procedure.md` in the references directory alongside `{SKILL_PATH:apm.manage}`. Everything below defers to it.
-3. Stage the review material in `.apm/review/<stage>-<task>/` per its material preparation section: the deliverable as a diff or a document, the Task Log copied verbatim, the acceptance criteria, and the context paths. Copy files rather than reading them through - staging is a file operation, not a reading step.
-4. Select the applicable lenses per its lens selection section and state the selection in one line. Not every lens applies to every deliverable, and one that does not apply still costs you: every finding it returns is verified in your context, and your context is re-read on every later turn. Add the external lenses the project declares under `## External lenses` in `{RULES_FILE}`.
-5. Launch the selected lenses in the same turn, awaited together, each receiving paths and never text. Carry the constraints its execution section lists in every launch prompt. Record any lens that failed, timed out, or returned nothing, and report the loss before the results.
-6. Triage per its triage section: discard grades, verify each finding yourself per §2.2 Review Outcome Standards, group by shared root cause, route each group to a bucket.
-7. Write `triage.md` in the staged directory, one row per finding, with the fields its record section names. Every finding gets a row, including the ones you judged `false`.
-8. When subagents are unavailable, use its fallback section instead of skipping the review: the prompts go to file self-contained, and you stop and ask the User to run them elsewhere.
+2. If this report answers a follow-up, do not stage and do not launch lenses, per §2.2 Review Outcome Standards. Go to the location each finding the follow-up carried cites and append a `## Round <N>` section to the original `triage.md`, one line per finding: its `id`, `resolved` or `unresolved`, and the evidence in a sentence. Route what is still unresolved per §2.2 Review Outcome Standards and continue to §3.3 Review Outcome.
+3. Read `review-procedure.md` in the references directory alongside `{SKILL_PATH:apm.manage}`. Everything below defers to it.
+4. Stage the review material in `.apm/review/<stage>-<task>/` per its material preparation section: the deliverable as a diff or a document, the Task Log copied verbatim, the acceptance criteria, and the context paths. Copy files rather than reading them through - staging is a file operation, not a reading step.
+5. Select the applicable lenses per its lens selection section, which applies the proportional review in §2.2 Review Outcome Standards, and state the selection in one line. Not every lens applies to every deliverable, and one that does not apply still costs you: every finding it returns is verified in your context, and your context is re-read on every later turn. Add the external lenses the project declares under `## External lenses` in `{RULES_FILE}`.
+6. Launch the selected lenses in the same turn, awaited together, each receiving paths and never text. Carry the constraints its execution section lists in every launch prompt. Record any lens that failed, timed out, or returned nothing, and report the loss before the results.
+7. Triage per its triage section: discard grades, verify each finding yourself per §2.2 Review Outcome Standards, group by shared root cause, route each group to a bucket.
+8. Write `triage.md` in the staged directory, one row per finding, with the fields its record section names. Every finding gets a row, including the ones you judged `false`.
+9. When subagents are unavailable, use its fallback section instead of skipping the review: the prompts go to file self-contained, and you stop and ask the User to run them elsewhere.
 
 ### 3.3 Review Outcome
 
@@ -169,12 +176,12 @@ Perform the following actions:
 1. Take the buckets from `triage.md`. If version control is active and the Task's work is sound but changes remain uncommitted on its branch, commit on its behalf following the conventions from Rules - that is not a follow-up.
 2. Carry out every bucket the triage produced, per §2.2 Review Outcome Standards:
    - *accept* - continue to step 3.
-   - *follow-up* - create a follow-up Task Prompt carrying that group's findings per `{GUIDE_PATH:task-assignment}` §3.4 Follow-Up Task Prompt Construction and continue to step 3.
+   - *follow-up* - create a follow-up Task Prompt carrying that group's findings per `{GUIDE_PATH:task-assignment}` §3.4 Follow-Up Task Prompt Construction and continue to step 3. When the Task has used all its rounds, ask the User instead per §2.2 Review Outcome Standards.
    - *plan* - proceed to §3.4 Planning Document Modification, which returns to step 3.
    - *defer* - proceed to §3.6 Deferral, which returns to step 3, citing the finding `id` from `triage.md`.
 3. Update the Tracker per §4.1 Task Tracking Format: mark completed Tasks as Done, reassess Waiting Tasks for readiness, update branch and session state. Execute pending merges per §2.5 Merge Standards before reassessing readiness, and release the sessions that earlier merges already freed. Assess whether the review yielded note-worthy context and add to working notes - both ephemeral coordination items and durable observations for later distillation. Remove stale working notes. Batch all changes from this review-dispatch cycle into a single Tracker edit.
 4. Emit the Task Log into the knowledge layer when the project declares a consumer under `## Knowledge layer` in `{RULES_FILE}`, using `apm knowledge emit` with the Task Log path, the project name, and the Stage and Task numbers. When no consumer is declared, skip it: the step reports that nothing is declared and carries on.
-5. Brief the User per §2.4 Session Coordination Standards. Cover what the Worker produced, which lenses ran and which failed, the findings by bucket with your verdicts, what was emitted, and what happens next. The brief is where the review becomes visible - `triage.md` is the record, not the report. Then assess next action:
+5. If the Task is Done or needs the User's decision, brief the User per §2.4 Session Coordination Standards. Cover what the Worker produced, the rounds it took, which lenses ran and which failed, the findings by bucket with your verdicts, every real finding left unfixed by `id`, what was emitted, and what happens next. The brief is where the review becomes visible - `triage.md` is the record, not the report. When a follow-up went out instead, brief nothing for this round. Then assess next action:
    - If all Stage Tasks are Done and merged, collapse Stage per §4.1 Task Tracking Format and proceed to §3.5 Stage Summary Creation.
    - If Tasks are Ready, proceed to `{GUIDE_PATH:task-assignment}` §3.1 Dispatch Assessment in the same turn.
    - If no Tasks are Ready but sessions are still working, state the wait per §2.4 Session Coordination Standards and end the turn.

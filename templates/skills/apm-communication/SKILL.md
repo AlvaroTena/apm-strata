@@ -84,6 +84,8 @@ A dispatched Worker runs in its own background session. Two fixed texts move wor
 
 **A trigger never asks the receiving session to run a skill.** Role skills are invocable only by a person: a session asked to invoke one refuses, and the cycle stops with nothing to show for it. Name the bus file instead.
 
+**Amendments travel as Task Prompts.** Any amendment, added scope or rework for a live Task is written by the Manager as a follow-up Task Prompt to the Worker's `task.md`, through the dispatch gate and with its `## Spec Deltas` section. The message the session receives is the trigger that points at it, whatever channel carries that message. A plain answer to a question the Worker asked is not an amendment, as long as it changes nothing the Task was assigned.
+
 **Sessions are addressed by name,** in the form `<slug>-<stage>.<task>`. A session's return address changes when it is resumed, so an address captured from an earlier message is not reusable.
 
 ### 4.5 Worktree Mailbox
@@ -94,7 +96,7 @@ A Worker session is isolated in its own worktree, and the platform refuses any f
 
 **Inward, at dispatch and before every resume.** The Manager writes the Task Prompt to the shared Task Bus first, where the dispatch gate checks it, then copies into the mailbox the Task Bus, with `cp` from the shared `task.md`, the domain's `handoff.md`, an empty `report.md`, the Stage directory of the Task Log, the Worker's Handoff Logs, the change directory of any spec delta, and anything else under `.apm/` the Task Prompt cites.
 
-**Outward, when the report trigger arrives and before anything else.** The Manager copies the mailbox's Report Bus to `.apm/review/<stage>-<task>/report.md`, both numbers zero-padded - the same per-Task directory the review stages its material in - and copies back the Task Log, `handoff.md`, any new Handoff Log, and the change directory of any spec delta. It mirrors the Task Bus with `cp` from the mailbox's `task.md` over the shared one - when the Worker cleared its copy, the shared one is cleared too - and then clears the mailbox's Report Bus, so each report is collected once. Only then is the report read, from its per-Task path. Collection always comes before release.
+**Outward, when the report trigger arrives and before anything else.** The Manager copies the mailbox's Report Bus to `.apm/review/<stage>-<task>/report.md` for the Task's first report and to `report-r<N>.md` beside it for follow-up round `<N>`, both numbers zero-padded - the same per-Task directory the review stages its material in, and never over an earlier round's report - and copies back the Task Log, `handoff.md`, any new Handoff Log, and the change directory of any spec delta. It mirrors the Task Bus with `cp` from the mailbox's `task.md` over the shared one - when the Worker cleared its copy, the shared one is cleared too - and then clears the mailbox's Report Bus, so each report is collected once. Only then is the report read, from its per-Task path. Collection always comes before release.
 
 **Reports never pass through the shared Report Bus.** Two sessions of the same domain can report at once, and one shared `.apm/bus/<slug>/report.md` would let the second collection overwrite the first before anyone read it. Each report lands at a path only its own Task uses. The shared Report Bus stays in place for non-APM agents, which write to it directly.
 

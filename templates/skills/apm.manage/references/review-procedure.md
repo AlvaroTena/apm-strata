@@ -29,6 +29,8 @@ Stage the material once, before launching anything. A launch prompt carries the 
 
 ## 3. Lens Selection
 
+Lenses run once per Task, on its first report; a follow-up's report is checked finding by finding per `{GUIDE_PATH:task-review}` §3.2 Delegated Review. Selection is proportional to the deliverable. When it is a record of an operation already executed, a runbook of such an operation, or internal research, run `apm-lens-acceptance` alone. Every other deliverable - code, migrations, texts that are published or binding - gets every lens below whose condition holds.
+
 | Lens | Runs when | Receives |
 | ---- | --------- | -------- |
 | `apm-lens-adversarial` | Always. | `artifact` |
@@ -89,7 +91,7 @@ Route each group into exactly one bucket. A group with any verified `high`, `med
 | Bucket | What follows |
 | ------ | ------------ |
 | `accept` | Nothing. The Task proceeds on its course. |
-| `follow-up` | A correction assignment is issued to the Worker, carrying the group's findings. |
+| `follow-up` | A correction assignment is issued to the Worker, carrying the group's findings. Only for a group that breaks an acceptance criterion or gives a wrong result in a case the Task must handle, per `{GUIDE_PATH:task-review}` §2.2 Review Outcome Standards; a real finding below that bar is `accept` with a one-line note, or `defer`. |
 | `plan` | The finding cascades over the planning documents. Decide this with the User. |
 | `defer` | The finding is outside the current objective and enters the long-horizon backlog, citing the finding `id`. |
 

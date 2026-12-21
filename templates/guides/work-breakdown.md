@@ -346,6 +346,14 @@ Declare only the blocks the project uses. An undeclared block is not a defect: t
 
 ## Deltas
 - validate: <command>
+
+## Coordination
+- max_in_flight: 3
+- batch_approval: on
+- follow_up_rounds: 1
+- model_scoped: <model>
+- model_standard: <model>
+- model_most_capable: <model>
 ```
 
 **Tracker.** Three requirements and no others: the tracker outlives the session, it is queried through a single command, and it is declared here. A project that names no other tracker declares the `file` type below, which keeps the backlog at `.apm/backlog.md`. Outliving the session is a property, not a location: that file survives because archiving is built to leave it in place while it snapshots and clears everything else around it. A project that wants durability against losing the machine excepts that single path from `.gitignore` and versions it. It does not live in the knowledge layer either: a backlog has to be able to close, and the knowledge layer never archives.
@@ -392,7 +400,7 @@ Close an item by setting its row's status and its body's state to `closed`, by h
 
 **Ambiguity taxonomy.** Replaces the default categories used during Ambiguity Resolution per `{GUIDE_PATH:context-gathering}` §3.4 Ambiguity Resolution. One category per line.
 
-**External lenses, Lens model, Deltas.** Read by surfaces outside this guide. They are listed here so a project has one place that enumerates every block it can declare.
+**External lenses, Lens model, Deltas, Coordination.** Read by surfaces outside this guide. Coordination sets the Manager's dispatch pacing, follow-up limit and Worker model tiers, and every key has a default. They are listed here so a project has one place that enumerates every block it can declare.
 
 ---
 
