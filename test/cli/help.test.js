@@ -32,7 +32,7 @@ describe('apm --help', () => {
   });
 
   it('lists every command', () => {
-    for (const command of ['init', 'custom', 'update', 'archive', 'add', 'remove', 'status', 'knowledge', 'delta']) {
+    for (const command of ['init', 'custom', 'update', 'archive', 'add', 'remove', 'status', 'knowledge', 'delta', 'worktree']) {
       expect(help).toMatch(new RegExp(`^  ${command}\\s`, 'm'));
     }
   });
@@ -42,6 +42,7 @@ describe('apm --help', () => {
     expect(help).toContain('knowledge emit');
     expect(help).toContain('knowledge audit');
     expect(help).toContain('delta validate');
+    expect(help).toContain('worktree fill');
   });
 
   it('does not tell the user to update the upstream npm package', () => {
