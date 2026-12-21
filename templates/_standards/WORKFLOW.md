@@ -14,7 +14,7 @@ APM is a multi-agent project management framework that coordinates agents throug
 
 **Four layers** - Every change belongs to exactly one: the platform, this template repository, the project that installs the template, and any cockpit the user runs on top. Three consequences hold throughout: no guide invokes a cockpit, no template carries a domain concept from any particular project, and Rules live in one place that every procedure loads as a step.
 
-**Declared mechanisms** - Every configurable mechanism - the deferred-work tracker, the knowledge layer consumer, external lenses, the ambiguity taxonomy, the lens model, the delta validator - is declared in the project's APM Rules block. The template defines the contract and the default. An undeclared mechanism is inert, not broken: the step that reads the declaration finds none, says so, and continues. Nothing is silently skipped and nothing is silently invented. The deferred-work tracker is the exception: the Planner always declares one, and the default is the `file` type over `.apm/backlog.md`.
+**Declared mechanisms** - Every configurable mechanism - the deferred-work tracker, the knowledge layer consumer, external lenses, the ambiguity taxonomy, the lens model, the delta validator, the dispatch pacing, the follow-up limit and the Worker model tiers - is declared in the project's APM Rules block. The template defines the contract and the default. An undeclared mechanism is inert, not broken: the step that reads the declaration finds none, says so, and continues. Nothing is silently skipped and nothing is silently invented. The deferred-work tracker is the exception: the Planner always declares one, and the default is the `file` type over `.apm/backlog.md`. The `## Coordination` declaration is the other: its keys carry defaults that apply when nothing is declared, because pacing has to hold in a project that never wrote a line about it.
 
 **Context scoping** - All agents have the same tools and the same access. Scoping is behavioral, shaped by what each agent reads: its initiation skill, the guides and skills that skill references, what those direct it to read, and what arrives through the bus. A Worker Session is scoped to its Task Prompt, the Rules block, and what it accumulates - it is never given the Spec, Plan, Tracker or Index. The scoping holds because nothing in its reading chain names those documents. The Manager holds the coordination-level view and keeps Worker scoping intact by extracting content into self-contained Task Prompts rather than pointing at documents.
 
@@ -86,7 +86,7 @@ Rules are universal execution patterns, stored in the APM Rules block within `CL
 
 **The justification gate.** An agent may do something the block forbids, provided it first writes what was violated, why it was necessary, and which simpler alternative was rejected and why. A Worker writes the table in its Task Log, where the review reads it. The Manager writes it in the Tracker's working notes, where an incoming Manager reads it. The gate makes a deviation visible rather than forbidding it, because a rule with no legitimate exit is a rule that gets broken silently.
 
-**Declarations.** The block is also where a project declares the mechanisms it turns on. The declaration formats are fixed and specified in `guides/work-breakdown.md` §4.5 Project Declaration Blocks: `## Tracker`, `## Knowledge layer`, `## External lenses`, `## Ambiguity taxonomy`, `## Lens model`, `## Deltas`. They are contracts between surfaces written by different authors, so a renamed heading or key does not error - the mechanism finds nothing and reports nothing.
+**Declarations.** The block is also where a project declares the mechanisms it turns on. The declaration formats are fixed and specified in `guides/work-breakdown.md` §4.5 Project Declaration Blocks: `## Tracker`, `## Knowledge layer`, `## External lenses`, `## Ambiguity taxonomy`, `## Lens model`, `## Deltas`, `## Coordination`. They are contracts between surfaces written by different authors, so a renamed heading or key does not error - the mechanism finds nothing and reports nothing.
 
 Version control is the Manager's domain. It establishes conventions at first init from the workspace's git state and the Planner's Spec notes, confirms them with the User, and records them in the Tracker. Commit conventions are universal and belong in Rules; branch conventions are per-repository and stay in the Tracker.
 
@@ -106,14 +106,14 @@ The Spec and Plan have bidirectional influence. When modifying any planning docu
 
 A Worker is a persistent identity and an ephemeral execution. The identity - slug, bus directory, `handoff.md`, Task Logs - lasts the whole APM session. The execution does not: each Task runs in its own background session in its own worktree, created at dispatch and released after the merge. What a persistent Worker bought, accumulated context across Tasks of one domain, is carried instead by `handoff.md`, the Task Logs and the knowledge layer - and the friction it cost, one change in flight per Worker, disappears.
 
-**Session and worktree naming.** `<agent-slug>-<stage>.<task>`.
+**Session and worktree naming.** `<agent-slug>-<stage>.<task>`, with `-<K>` appended from 2 for a later session of the same Task - a replacement, or a relaunch on another model tier.
 
 **Lifecycle.**
 
 1. *Dispatch.* The Manager writes the Task Prompt to the shared Task Bus, where the dispatch gate checks it, creates the worktree under `.claude/worktrees/` itself, copies into it the installed bundle, the project settings and the Rules file, fills its `.apm/` mailbox from the shared `.apm/`, launches a background session with the same name so the launch opens that worktree, records **both** session identifiers in the Tracker, and sends the trigger.
 2. *Execution.* The session reads the domain's `handoff.md`, validates identity, reads the Task Prompt, branches, works, validates, writes the Task Log, updates `handoff.md` for the next session in the domain, writes the report and triggers the Manager. Everything it reads and writes lies inside its worktree: the platform refuses any file edit that resolves into the main checkout.
-3. *Stop and collect.* On receiving the report the Manager stops the session, which frees resources and keeps the conversation, copies the report to `.apm/review/<stage>-<task>/report.md` and the Task Log, the domain notes and any Handoff Log or delta back to the shared `.apm/`, and only then reads the report from its per-Task path. Reports never pass through the shared Report Bus, so two sessions of one domain cannot overwrite each other's. Collection always precedes release, because releasing deletes the mailbox with the worktree.
-4. *Review.* Per §9.3. A follow-up resumes the same session, which retains its context, and repeats until the review closes.
+3. *Stop and collect.* On receiving the report the Manager stops the session, which frees resources and keeps the conversation, copies the report to `.apm/review/<stage>-<task>/report.md`, to `report-r<N>.md` for the report answering review follow-up `<N>`, counted from 1, or to `report-s<M>.md` for any other later report - a replacement session's, an amendment's - so no report overwrites another, and the Task Log, the domain notes and any Handoff Log or delta back to the shared `.apm/`, and only then reads the report from its per-Task path. Reports never pass through the shared Report Bus, so two sessions of one domain cannot overwrite each other's. Collection always precedes release, because releasing deletes the mailbox with the worktree.
+4. *Review.* Per §9.3. A follow-up resumes the same session, which retains its context. A Task gets one follow-up round by default; when a finding that meets the follow-up bar survives it, the Manager asks the User.
 5. *Release.* The Manager merges from the main checkout and releases the session and its worktree.
 
 **Two identifier spaces, and they are not interchangeable.** A background session has a short id and a full session id. The short one is what attaching, reading logs, stopping and releasing accept. Resuming accepts only the full one: giving it the short id starts a copy that has lost the worktree and looks healthy. The Tracker records both at dispatch, because a session whose full id was never written cannot be resumed for a correction.
@@ -128,7 +128,11 @@ A Worker is a persistent identity and an ephemeral execution. The identity - slu
 
 **Environment inheritance.** A launched session inherits the launcher's environment, including permission mode and MCP configuration. Any auxiliary session launched for a bounded task is launched with MCP and setting sources restricted, so its context budget does not depend on the local configuration of whoever launched it.
 
-**Human gates that remain:** approval of Spec, Plan and Rules; the dispatch plan for each Stage; the justification table; the checklist markers. Retired: the message relay, and per-Task approval of clean results. After each review the Manager presents a brief and the User may ask for a follow-up.
+**Human gates that remain:** approval of Spec, Plan and Rules; each batch of dispatches, unless the project turns batch approval off; the justification table; the checklist markers. Retired: the message relay, and per-Task approval of clean results. Once per Task, when it is Done or needs a decision, the Manager presents a brief listing every finding left unfixed by its `id`, and the User may ask for a follow-up.
+
+**Pacing.** The Manager keeps at most three Worker Sessions in flight, proposes dispatches in batches the User approves and then dispatches them as slots free up, raises no new decision and dispatches nothing outside an approved batch while a question to the User is open, and writes to the User once per wake: decisions needed first, then what closed, then what follows, with the dispatch line and any wait in the same message. A session counts toward the limit only while it runs or its report is under review. Changing a Task's tier means a fresh session on the new model, not a follow-up. Each Task gets a model tier - scoped, standard or most capable - named with its reason in the Task Prompt and the dispatch line; the most capable tier gets a goal-form prompt rather than steps. The limit, the batch approval, the follow-up limit and the model behind each tier are keys of the `## Coordination` declaration, and the template pins no Worker model: an unmapped tier inherits the Manager's.
+
+**Amendments.** Any amendment, added scope or rework for a live Task is a follow-up Task Prompt in the Task Bus, through the dispatch gate and with its `## Spec Deltas` decision. A message to the session only points at it. A plain answer to a Worker's question is not an amendment.
 
 ---
 
@@ -280,7 +284,7 @@ Isolation is a property of the model rather than a precondition to arrange: ever
 
 **Task Prompt construction** - Metadata plus objective, dependency context, instructions, expected output, validation criteria, instruction accuracy guidance, iteration guidance, logging and reporting instructions, and the workspace the session operates in.
 
-**Follow-ups** - When a review requires one, the Manager refines the prompt from what went wrong, reuses the original log path, and resumes the same session.
+**Follow-ups** - When a review requires one, or a live Task is amended, the Manager refines the prompt from what went wrong or what changed, reuses the original log path, and resumes the same session.
 
 ### 9.2 Task Execution
 
@@ -306,7 +310,7 @@ The session binds to its identity by resolving the agent identifier against `.ap
 
 | Lens | Runs when | Does |
 | ---- | --------- | ---- |
-| `adversarial` | always | Looks for what is missing as well as what is wrong; no quota on findings, because a quota makes the lens pad and the Manager verify the padding; an empty list is valid after it has looked for what the artifact leaves unsaid |
+| `adversarial` | every deliverable except records of executed operations, their runbooks and internal research | Looks for what is missing as well as what is wrong; no quota on findings, because a quota makes the lens pad and the Manager verify the padding; an empty list is valid after it has looked for what the artifact leaves unsaid |
 | `edge-case` | the artifact has behavior to trace | Traces the branches itself first, then reads the author's narrative to falsify it - the narrative is testimony, not evidence |
 | `verification-gap` | code in a repository with tests | Grounds every coverage claim in a test actually read |
 | `acceptance` | acceptance criteria exist | Checks the deliverable against the criteria it was built to satisfy |
@@ -322,10 +326,12 @@ Each lens is pinned to a model, restricted to reading tools, and denied the tool
 
 | Bucket | What happens |
 | ------ | ------------ |
-| `accept` | Nothing; the Task proceeds |
-| `follow-up` | A correction assignment carrying the group's findings |
+| `accept` | No real finding meets the follow-up bar; each one below it gets a one-line note and the Task proceeds |
+| `follow-up` | A correction assignment carrying the group's findings, only when the group meets the follow-up bar |
 | `plan` | Cascade over the planning documents, decided with the User |
-| `defer` | Outside the objective; becomes a deferred item per §11 |
+| `defer` | Outside the objective, or below the bar and worth its own work later; becomes a deferred item per §11 |
+
+**Rounds and proportion** - The first reviewed report gets the full lens review, whatever came before it. A report answering a review follow-up is checked by going to each finding it carried and recording in the original `triage.md` whether it is resolved; a report answering an amendment gets lenses on the amendment's diff. The verdict says whether a finding is real; the bar decides where a real group goes: `follow-up` only when it breaks an acceptance criterion or gives a wrong result in a case the Task must handle, and otherwise `accept` with a note or `defer`. Amendments, Claims returns and replacement sessions are not review rounds. Code, migrations, and published or binding texts get every applicable lens; records of executed operations, their runbooks and internal research get the acceptance lens alone.
 
 The result is written to `triage.md`, one row per finding, carrying `id`, `lens`, `verdict`, `evidence` and `bucket`. `id` is what a deferred item cites. `lens` names the producer, and `manager` is reserved for a finding the Manager found itself - the triage is the Manager's own artifact, and a coordinator that spots a real defect records it rather than laundering it through a lens. Measurements that compare lenses count only the rows lenses produced.
 
@@ -382,7 +388,7 @@ The four steps that make it work:
 
 **Runtime:** `guides/task-assignment.md`, `guides/task-execution.md`
 
-Every Task Prompt carries a `## Spec Deltas` section, and its first non-empty line records the decision: `none - <reason>` for work built from nothing, or the validated `.apm/openspec/<change>/changes` directory for a Task that modifies something that already exists. A delta states that change as ADDED, MODIFIED and REMOVED requirement blocks rather than prose, each requirement carrying `SHALL` or `MUST` and its scenarios. The requirement name is the key and is case-sensitive. MODIFIED replaces a requirement whole, so omitting one of its existing scenarios deletes that scenario - the most common way to lose behavior silently. When in doubt the Manager writes the delta, and the dispatch gate refuses a Task Bus write whose prompt lacks the section, gives `none` without a reason, or names a directory that does not exist.
+Every Task Prompt carries a `## Spec Deltas` section, and its first non-empty line records the decision: the validated `.apm/openspec/<change>/changes` directory for a Task that changes behaviour something else depends on - an interface, a data format, a flow the user sees, or something another Task uses - or `none - <reason>` for the rest: internal changes, new code nothing consumes yet, fixes that restore intended behaviour, refactors. A delta states that change as ADDED, MODIFIED and REMOVED requirement blocks rather than prose, each requirement carrying `SHALL` or `MUST` and its scenarios. The requirement name is the key and is case-sensitive. MODIFIED replaces a requirement whole, so omitting one of its existing scenarios deletes that scenario - the most common way to lose behavior silently. When the Manager cannot tell whether anything depends on the behaviour it writes the delta, and the dispatch gate refuses a Task Bus write whose prompt lacks the section, gives `none` without a reason, or names a directory that does not exist.
 
 Deltas are validated by a declared command, run by the Manager when it builds the Task Prompt and by the Worker Session before it reports.
 
