@@ -15,9 +15,10 @@ of each adapted mechanic.
 
 This entry describes the fork as a whole against upstream. The fixes that acceptance called
 for were shipped in the pre-releases recorded below it, `[1.1.0-alpha.2]` and
-`[1.1.0-alpha.3]`, and in two more listed inside this entry. *Since 1.1.0-alpha.3* covers
+`[1.1.0-alpha.3]`, and in three more listed inside this entry. *Since 1.1.0-alpha.3* covers
 `1.1.0-alpha.4`, including a mechanism `alpha.3` added and `alpha.4` took out again.
-*Since 1.1.0-alpha.4* covers `1.1.0-alpha.5`, the candidate this release is promoted from.
+*Since 1.1.0-alpha.4* covers `1.1.0-alpha.5`, which a real session did not promote.
+*Since 1.1.0-alpha.5* covers `1.1.0-alpha.6`, the candidate this release is promoted from.
 What acceptance found and this release does not change is under *Known Limitations*.
 
 ### Breaking Changes
@@ -151,6 +152,21 @@ pre-release.
   `apm archive` withdraw the current declarations and that old one alike. A hook you declared
   yourself, under any event, is left as it is, including one that shares an event with ours.
 
+* **Move the `## Coordination` block into `.claude/apm-manager.md` by hand.** The Manager now
+  reads its coordination settings from that file and no longer from the rules block. An
+  installation that declared `## Coordination` in `APM_RULES` keeps working on the defaults,
+  and its values are ignored, until the block is moved. Create `.claude/apm-manager.md` with
+  the block as it stands, or run the planning procedure again, which moves it. The rules
+  block then carries one line pointing at the file, and Workers never read it. If the
+  project does not version its rules, add the file to `.gitignore` as well. The block also
+  has new keys, all optional: `max_in_flight`, `batch_approval`, `follow_up_rounds`,
+  `model_scoped`, `model_standard` and `model_most_capable`.
+
+* **Worker denials of your own go in `.claude/worker-deny.json`.** `apm worktree fill` reads
+  that optional file, a JSON array of permission rules, and adds them to each worktree's
+  `permissions.deny`. Nothing creates it; write it when the project keeps something from
+  Workers.
+
 ### Known Limitations
 
 What a real session on a candidate showed and this release does not change.
@@ -173,23 +189,135 @@ What a real session on a candidate showed and this release does not change.
   name, the page shares its basename with the earlier one, and the vault lint reports a
   duplicate.
 
-* **The gate's shell branch matches text.** It recognises the usual ways of writing a file.
-  It does not see a path assembled in a variable, or an indirect write such as a script that
-  writes the file without naming it. Nor does it see a copy whose destination is a bus
-  directory, `.apm/bus/<slug>/`, rather than the file, whatever the source. A command that
-  starts `python`, `perl`, `node` or `ruby` and names a Task Bus file is blocked even when
-  it only reads it. Only `task.md` is watched; the report and handoff files are not.
+* **The gate's shell branch reads text and runs nothing.** It fails closed on a command it
+  cannot classify, and it is meant to stop a habit, not a determined bypass. What it does
+  not see:
+  - a path assembled in a variable, or held in a variable assigned by an earlier command;
+  - a path whose file name is a glob or a brace list, or whose directories are spelled
+    oddly, such as `.apm//bus/` or `.apm/./bus/`;
+  - a `cd` into a bus directory followed by a write to a relative `task.md`;
+  - a script file passed to an interpreter, and a shell script written in one command and
+    run in another;
+  - a write by a command it counts as a reader, such as `git checkout` of the file or a
+    `sed` script with a `w` command;
+  - a copy whose destination is a bus directory, `.apm/bus/<slug>/`, rather than the file;
+  - a wrapper it does not unwrap, when the file is not named in the command.
 
-* **A copy between Task Bus files is not checked again.** The gate lets through `cp` or
-  `install` whose source is a Task Bus file, without reading what it copies. The source has
-  either passed the gate in the shared bus or is a worktree mailbox. A legitimate copy is
-  still blocked when it names its destination with `-t` or quotes a path that contains a
-  space.
+  Only `task.md` is watched; the report and handoff files are not.
+
+* **A copy between Task Bus files is not read again.** The gate lets through `cp` or
+  `install` whose source is a Task Bus file under the project, without reading what it
+  copies. The source has either passed the gate in the shared bus or is a worktree mailbox.
+
+* **An amendment sent as a cockpit message bypasses the gate.** The guides route every
+  amendment, added scope or rework of a live Task through a follow-up in its `task.md`, and
+  the after-compact notice says so. A coordinator that sends the amendment as the body of a
+  message to the session, outside `task.md`, writes no Task Prompt, so the gate never sees it
+  and the `## Spec Deltas` decision is skipped. Nothing blocks that route.
+
+* **A Worker that reads its skill file with `sed` is not detected after compaction.** The
+  after-compact notice recognises a shell read by `cat`, `head`, `tail`, `less` or `more`,
+  and a first prompt that names the file. A Worker whose first prompt does not name its skill
+  file and that read it with `sed` shows no role, and its first compaction gets no notice.
+
+* **The notice does not make the coordinator reread.** It states what to reread. A
+  coordinator that carries on without doing so is not stopped.
+
+* **The project's own transport is replaced in 1.2.** The limits above that belong to the
+  current dispatch and message route are not fixed in 1.1.
+
+### Since 1.1.0-alpha.5
+
+First published as `1.1.0-alpha.6`, the candidate this stable release is promoted from once
+a real session has accepted it. `alpha.5` was not promoted because acceptance on three real
+projects found the after-compact notice missing in continuations and cockpit-launched
+Workers, a shell branch of the gate that refused far more than it should, amendments that
+skipped the gate, and Workers reviewing their own work again.
+
+#### Fixed
+
+* **The after-compact notice reaches continuations and cockpit-launched Workers.** A
+  continuation opens a new transcript that starts with a `compact_boundary` inherited from
+  the file it continues and holds no role record of its own. The hook now follows the
+  boundary's `logicalParentUuid` to the parent transcripts in the same project directory,
+  and a chain of any length resolves because every continuation carries the notice of the
+  compaction that opened it. A Worker launched from a cockpit starts with a prompt that names
+  its skill file and reads it with `cat`; both now show a role, as does the hook's own notice
+  from an earlier compaction. The text depends on the role: the coordinator, the Planner
+  and a Worker are each told what to reread, in plain statements rather than commands.
+
+* **The notice is fast.** It runs one fixed-string filter before its anchored patterns and
+  looks at the head of the transcript first, so a transcript of a hundred megabytes takes
+  under a second.
+
+* **The gate's shell branch blocks only commands that write a Task Bus file.** In real
+  sessions on `alpha.5`, 64 of the 68 shell commands it refused were reads: an interpreter
+  that only named a bus path, a `sed -n`, a message body quoting a path, a copy into the
+  review folder. Coordinators answered by splitting the path into variables, which defeats
+  the rule. The branch now splits the command the way a shell does, reads the code it runs -
+  `$(...)`, backticks, heredocs, `sh -c`, `eval` - and judges each simple command that
+  names the file. A redirection, `tee`, `sed -i`, `dd of=`, `truncate` to anything but zero,
+  `mv`, a copy from outside the project's buses, and interpreter code that names the file and
+  writes, copies or starts a process still block. A command that reads, or an interpreter
+  that only reads the file, passes, whatever it names.
+
+* **The gate's shell branch fails closed and runs on any awk.** A command that names a Task
+  Bus file and that the gate cannot classify blocks, as does a quote left open, code piped
+  into a shell or an interpreter, and an awk that does not start. The reader is written
+  in portable awk and passes its tests under the awk of macOS, `mawk`, GNU awk and
+  `busybox`; a version that compiled only on some of them let a write through on `mawk`.
+
+#### Added
+
+* **Amendments go through `task.md`.** Any amendment, added scope or rework of a live Task
+  is a follow-up Task Prompt in the Task Bus, through the gate and with its
+  `## Spec Deltas` decision. A message to the session only points at the file.
+
+* **Dispatch pacing, review rounds and model tiers, declared in `## Coordination`.**
+  - `max_in_flight` (default 3) caps the Worker sessions running or awaiting review, and
+    `batch_approval` (default `on`) has the User approve each proposed batch of dispatches
+    rather than the plan of a whole Stage. A User question that is open holds new decisions
+    and dispatches outside an approved batch, and the coordinator sends one message per
+    wake.
+  - `follow_up_rounds` (default 1) caps the review follow-ups of a Task before the User is
+    asked. A finding becomes a follow-up only when it breaks an acceptance criterion or gives
+    a wrong result in a case the Task must cover; the rest is accepted with a one-line note
+    or deferred. The lenses run once per Task, on its first reviewed report, and only the
+    acceptance lens runs on records of operations already carried out, their runbooks and
+    internal research. A Task gets one brief, when it is Done or needs a decision.
+  - Reports no longer overwrite each other. The first is collected as `report.md`, the
+    answer to follow-up `N` as `report-r<N>.md`, and any other later report as
+    `report-s<M>.md`.
+  - `model_scoped`, `model_standard` and `model_most_capable` map three tiers to the
+    project's own model names. The Task Reference names the tier and its reason, and the
+    most capable tier gets a prompt stated as an objective. A project that maps none
+    launches Workers on the coordinator's model. The templates still fix no model name
+    outside the lenses.
+  - A Task Prompt carries a delta only when the Task changes behaviour something else
+    depends on; internal changes, new code nothing uses, fixes that restore intended
+    behaviour and refactors say `none - <reason>`. Worktree names follow one rule,
+    `<slug>-<stage>.<task>`, and the APM terminology ban stays on Task branches and commit
+    messages.
+
+* **Coordinator rules live in `.claude/apm-manager.md`.** The Planner writes there the rules
+  only the Manager uses, starting with `## Coordination`. The rules block carries one line
+  pointing at it, the Manager reads it whole at initiation, after a Handoff and after a
+  recovery, and no Worker instruction names it. Upgrading an installation is a manual step;
+  see *Upgrade Notes*.
+
+* **`apm worktree fill <path>` prepares a Worker's worktree.** It copies the installed
+  bundle, `.claude/settings.json` and `.claude/settings.local.json`, the Rules file and the
+  hook scripts the settings name, each only when the worktree lacks it, and fails naming
+  every file still missing. It never copies `.apm/`, which the mailbox step fills, nor
+  `.claude/apm-manager.md`. It also adds one `Agent(<name>)` deny rule per installed review
+  lens to the worktree's `permissions.deny`, so a Worker cannot launch the lenses on its own
+  work, and the rules of an optional `.claude/worker-deny.json`. Running it again changes
+  nothing. The dispatch guide calls it in place of the manual copy.
 
 ### Since 1.1.0-alpha.4
 
-First published as `1.1.0-alpha.5`, the candidate this stable release is promoted from once
-a real session has accepted it.
+Published as `1.1.0-alpha.5`. A real session did not accept it as the candidate; what
+followed is under *Since 1.1.0-alpha.5*.
 
 #### Fixed
 
