@@ -706,3 +706,108 @@ describe('dispatch gate: project root', () => {
     ).toBe(0);
   });
 });
+
+/**
+ * Shapes taken from real coordinator sessions: the commands the earlier rule
+ * blocked although they wrote nothing to a Task Bus, and the ones that did
+ * write one. Paths and text are invented; only the shape of each command is
+ * kept.
+ */
+describe('dispatch gate: commands that name the Task Bus without writing it', () => {
+  it.each([
+    [
+      'a message body that names it, piped to python3',
+      `orca orchestration send --to dispatch:ctx_1 --subject "2.3 follow-up" --body "A follow-up Task is available at ${BUS_FILE}. Execute it." --json | python3 -c "import json,sys;print(json.load(sys.stdin)['result'])"`
+    ],
+    [
+      'a message body that holds a redirect into it',
+      `orca orchestration send --body "never run echo x > ${BUS_FILE} from the shell"`
+    ],
+    [
+      'python3 parsing JSON next to a read of it',
+      `W=/w/parcel-app-2.3 && orca worktree list --json | python3 -c "import json,sys;print(len(json.load(sys.stdin)))" && cmp ${BUS_FILE} $W/${BUS_FILE}`
+    ],
+    [
+      'python3 editing the Tracker next to a copy back from a mailbox',
+      `cp /w/${BUS_FILE} ${BUS_FILE} && python3 - <<'PY'\np='.apm/tracker.md'\ns=open(p).read()\nopen(p,'w').write(s.replace('open','done'))\nPY`
+    ],
+    [
+      'a sed -n read next to python3 on the Tracker',
+      `python3 .apm/tools/tracker.py --close 2.3; sed -n 14,200p ${BUS_FILE}`
+    ],
+    ['a copy to the review folder', `R=.apm/review/02-03 && mkdir -p $R && cp ${BUS_FILE} $R/task.md`],
+    [
+      'a copy to the review folder next to python3',
+      `R=.apm/review/02-03; cp ${BUS_FILE} $R/task.md; python3 -c "import json;print(json.load(open('$R/meta.json')))"`
+    ],
+    [
+      'a python3 heredoc that reads it and writes elsewhere',
+      `python3 - <<'PY'\nt=open('${BUS_FILE}').read()\nopen('.apm/review/02-03/criteria.md','w').write(t.split('## Validation')[1])\nPY`
+    ],
+    [
+      'a python3 heredoc that reads it and prints',
+      `python3 - <<'PY'\nimport sys\ns=open('${BUS_FILE}').read()\nsys.stdout.write(s[:200])\nPY`
+    ],
+    [
+      'node reading it',
+      `node -e "const s=require('fs').readFileSync('${BUS_FILE}','utf8');console.log(s.length)"`
+    ],
+    [
+      'a heredoc that writes a helper script naming it',
+      `cat > /tmp/fill-worktree.sh <<'SH'\n#!/bin/sh\nSLUG="$1"; WT="$2"\ncp ".apm/bus/$SLUG/task.md" "$WT/.apm/bus/$SLUG/task.md"\nSH`
+    ],
+    [
+      'a heredoc note that names it',
+      `cat > .apm/review/02-03/triage.md <<'MD'\n| id | decision |\n|---|---|\n| a-1 | follow-up in ${BUS_FILE} |\nMD`
+    ],
+    [
+      'a read and a launch text piped to a cockpit',
+      `grep -c "task: 3" /w/${BUS_FILE} && sed 's/<slug>/review-agent/g' .claude/apm-launch.md | orca orchestration worker-start --spec-file -`
+    ],
+    ['an input redirect from it', `python3 -c "import sys;print(sys.stdin.read()[:80])" < ${BUS_FILE}`],
+    ['a word count over every bus', 'wc -c .apm/review/02-0[12]/source.md .apm/bus/*/task.md']
+  ])('lets %s pass', (_name, command) => {
+    expect(runBash(command).status).toBe(0);
+  });
+});
+
+describe('dispatch gate: commands that write the Task Bus', () => {
+  it.each([
+    ['a heredoc into a mailbox', `cat > $W/${BUS_FILE} <<'EOF'\n---\nstage: 1\nEOF`],
+    ['a heredoc whose operator comes first', `cat <<'EOF' > ${BUS_FILE}\n---\nstage: 1\nEOF`],
+    ['tee into a mailbox', `printf '%s' "$P" | tee $W/${BUS_FILE} >/dev/null`],
+    ['sed -i after a newline', `cd /work/parcel-app\nsed -i '' 's/8 files/9 files/' ${BUS_FILE} 2>/dev/null; true`],
+    [
+      'a python3 heredoc that rewrites it through a variable',
+      `python3 - <<'EOF'\np='${BUS_FILE}'; s=open(p).read()\ns=s.replace("old step","new step")\nopen(p,'w').write(s)\nEOF`
+    ],
+    [
+      'a python3 heredoc that writes it through pathlib',
+      `python3 - <<'EOF'\nfrom pathlib import Path\nbus = Path('${BUS_FILE}')\nbus.write_text(bus.read_text() + 'more')\nEOF`
+    ],
+    [
+      'a python3 heredoc that writes the file passed as an argument',
+      `python3 - ${BUS_FILE} <<'EOF'\nimport sys\nopen(sys.argv[1],'w').write('x')\nEOF`
+    ],
+    [
+      'node writing it through a variable',
+      `node -e "const fs=require('fs');const p='${BUS_FILE}';fs.writeFileSync(p, fs.readFileSync(p,'utf8')+'x')"`
+    ],
+    ['ruby writing it', `ruby -e "File.write('${BUS_FILE}', 'x')"`],
+    ['perl opening it for writing', `perl -e 'open(my $f, ">", "${BUS_FILE}"); print $f "x"'`],
+    ['bash -c with a redirect', `bash -c 'cat /tmp/p.md > ${BUS_FILE}'`],
+    ['a heredoc fed to sh', `sh <<'EOF'\necho x > ${BUS_FILE}\nEOF`],
+    ['eval with a redirect', `eval "echo x > ${BUS_FILE}"`],
+    ['tee inside a command substitution', `x=$(tee ${BUS_FILE} < /tmp/p.md)`],
+    ['a redirect behind a file descriptor', `echo x 2>/dev/null > ${BUS_FILE}`],
+    ['a clobbering redirect', `echo x >| ${BUS_FILE}`],
+    ['a redirect of both streams', `echo x &> ${BUS_FILE}`],
+    ['rsync from outside the bus', `rsync -a /tmp/p.md ${BUS_FILE}`],
+    ['cp with a target directory option', `cp -t /w /tmp/p.md && cp --target-directory=x /tmp/p.md && cp /tmp/p.md ${BUS_FILE}`]
+  ])('blocks %s', (_name, command) => {
+    const { status, stderr } = runBash(command);
+
+    expect(status).toBe(2);
+    expect(stderr).toContain('review-agent/task.md');
+  });
+});

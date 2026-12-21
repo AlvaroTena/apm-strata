@@ -24,7 +24,7 @@
 # nothing. An Edit is the exception, because its payload carries only the
 # replacement - see where the content is assembled below.
 #
-# POSIX sh. No dependencies beyond awk, find and the shell.
+# POSIX sh. No dependencies beyond awk, find, grep and the shell.
 
 set -u
 
@@ -84,68 +84,310 @@ json_string() {
   '
 }
 
-# A Bash command that writes the Task Bus. This is text matching on the command
-# string, not an analysis of the shell: it recognises the usual ways of writing
-# a file and cannot see a path assembled in a variable or an indirect write. A
-# read-only command on the file passes, and a command that does not name a Task
-# Bus file never blocks. The report and handoff files are not watched.
+# A Bash command that writes the Task Bus. The command is read the way a shell
+# reads it, closely enough for this purpose: quotes, escapes, separators,
+# redirections, command substitutions and heredocs are recognised, and every
+# simple command is judged on its own. A Task Bus path that appears only inside
+# a quoted argument of a command that does not write it - a message body, a grep
+# pattern - or only inside a heredoc that is data for such a command, never
+# blocks. A command that does not name a Task Bus file never blocks.
 #
-# Two commands are let through because the Task cycle needs them and neither
-# opens a way to write a Task Prompt the gate has not seen:
+# What blocks, per simple command, when its target is a Task Bus file:
 #
-#   - truncate to size zero, which empties a Task Bus. A redirect with no
-#     content cannot be told reliably from a write, so it stays blocked;
-#   - cp or install whose source is itself a Task Bus file, to a file or a
-#     directory. That copies a prompt the gate already checked in the shared
-#     bus into a worktree mailbox, or reflects an emptied mailbox back out.
+#   - an output redirection (>, >>, >|, &>, <>, >&file) into it, including an
+#     empty one: a redirect with no content cannot be told reliably from a write;
+#   - tee writing it, sed -i or perl -i on it, dd of= it, and truncate to any
+#     size but zero;
+#   - cp, install or rsync into it from a source that is not itself a Task Bus
+#     file, and mv into it from anywhere;
+#   - python, node, ruby or perl running inline code (-c, -e, a heredoc or a
+#     here-string) in which one statement both names the file - or a variable
+#     assigned a string that names it - and writes a file, or in which the code
+#     writes a file and the file is passed as an argument;
+#   - the same, recursively, inside sh -c, bash -c, eval, or a heredoc fed to a
+#     shell.
 #
-# Both are removed from the command before the write patterns run, so any other
-# write in the same compound command is still seen and blocks it. A copy from any
-# other source, and mv, stay blocked.
+# What passes: reading it, an interpreter that only reads it, truncate -s 0
+# (the Task cycle empties the Task Bus that way), and cp or install whose source
+# is a Task Bus file, to anywhere - a worktree mailbox, the review folder, or
+# back from a mailbox. Those copies carry a prompt the gate already checked.
 #
-# The interpreter rule fires on any command that starts an interpreter and names
-# the file anywhere, because the write happens inside code the gate cannot read.
-# Newlines are folded into ";" so a multi-line command is matched as one string.
+# This is still a reading of the command text, not an execution. It cannot see
+# a path assembled from variables, a script file passed to an interpreter, or a
+# command substitution inside double quotes. It narrows the route; the Task Bus
+# is written with the Write or Edit tool because only there is the content seen.
 block_bash_task_bus_write() {
-  command=$(json_string command tool_input | tr '\n' ';')
+  command=$(json_string command tool_input)
   [ -n "$command" ] || return 0
 
-  sq="'"
-  quote="[\"${sq}]?"
-  path="[^[:space:];|&<>()\"${sq}]*\.apm/bus/[^/[:space:];|&<>()\"${sq}]+/task\.md"
-  segment="[^|;&]*"
-  # A word counts as a command only at the start of a command: after a
-  # separator, optionally behind variable assignments, sudo, env, command or exec,
-  # and optionally spelled with a directory. "grep tee file" does not run tee.
-  boundary="(^|[;&|(]|\\$\\()[[:space:]]*"
-  prefixes="(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|sudo|env|command|exec)[[:space:]]+)*([^[:space:];|&()]*/)?"
-  cmd="${boundary}${prefixes}"
+  printf '%s' "$command" | grep -Eq '\.apm/bus/[^/[:space:]]+/task\.md' || return 0
 
-  printf '%s' "$command" | grep -Eq "${path}" || return 0
+  written=$(APM_COMMAND=$command LC_ALL=C awk '
+    function isbus(w) { return w ~ /\.apm\/bus\/[^\/[:space:]]+\/task\.md$/ }
+    function namesbus(t) { return t ~ /\.apm\/bus\/[^\/[:space:]]+\/task\.md/ }
 
-  end="[[:space:]]*(\$|[;&|)])"
-  clear_bus="${cmd}truncate([[:space:]]+-c)?[[:space:]]+(-s[[:space:]]*0|--size(=|[[:space:]]+)0)[[:space:]]+${quote}${path}${quote}${end}"
-  copy_bus="${cmd}(cp|install)([[:space:]]+-[^[:space:]]*([[:space:]]+[0-9]+)?)*[[:space:]]+${quote}${path}${quote}[[:space:]]+${quote}[^[:space:];|&<>()\"${sq}]+${quote}${end}"
-  remaining=$(printf '%s' "$command" | sed -E "s#${clear_bus}#;#g; s#${copy_bus}#;#g")
+    # Reads one word from position i of text s, removing quotes and escapes.
+    # Leaves the value in RW and returns the position after the word.
+    function readword(s, i,   n, ch, nx, j) {
+      RW = ""
+      n = length(s)
+      while (i <= n) {
+        ch = substr(s, i, 1)
+        nx = substr(s, i + 1, 1)
+        if (ch == " " || ch == "\t" || ch == "\n" || index(";&|()<>`", ch)) break
+        if (ch == "$" && nx == "(") break
+        if (ch == "\\") {
+          if (nx != "\n") RW = RW nx
+          i += 2
+          continue
+        }
+        if (ch == "$" && nx == Q) { i++; continue }
+        if (ch == Q) {
+          j = index(substr(s, i + 1), Q)
+          if (j == 0) { RW = RW substr(s, i + 1); return n + 1 }
+          RW = RW substr(s, i + 1, j - 1)
+          i += j + 1
+          continue
+        }
+        if (ch == "\"") {
+          i++
+          while (i <= n) {
+            ch = substr(s, i, 1)
+            nx = substr(s, i + 1, 1)
+            if (ch == "\\" && index("\"\\$`\n", nx)) { if (nx != "\n") RW = RW nx; i += 2; continue }
+            if (ch == "\"") { i++; break }
+            RW = RW ch
+            i++
+          }
+          continue
+        }
+        RW = RW ch
+        i++
+      }
+      return i
+    }
 
-  writes=""
-  for pattern in \
-    ">[>|]?[[:space:]]*${quote}${path}" \
-    "${cmd}tee[[:space:]]${segment}${path}" \
-    "${cmd}(cp|mv|install)[[:space:]]${segment}[[:space:]]${quote}${path}${quote}[[:space:]]*(\$|[;&|)])" \
-    "${cmd}(sed|perl)[[:space:]]+(${segment}[[:space:]])?(-[A-Za-z]*i[^[:space:]]*|--in-place[^[:space:]]*)[[:space:]]${segment}${path}" \
-    "${cmd}truncate[[:space:]]${segment}${path}" \
-    "${cmd}dd[[:space:]]${segment}of=${quote}${path}" \
-    "${cmd}(python[0-9.]*|perl|node|ruby)[[:space:]]"
-  do
-    if printf '%s' "$remaining" | grep -Eq "$pattern"; then
-      writes="yes"
-      break
-    fi
-  done
-  [ -n "$writes" ] || return 0
+    function newcmd() { NC++; NW[NC] = 0; NT[NC] = 0; IN[NC] = "" }
 
-  named=$(printf '%s' "$command" | grep -Eo "${path}" | head -n 1)
+    # Splits text s into simple commands: NW[c] words W[c, k], NT[c] write
+    # redirection targets T[c, k], and IN[c], the text of its heredocs and
+    # here-strings.
+    function parse(s,   n, i, ch, nx, op, start, line, k, cmp) {
+      NC = 0; NH = 0
+      split("", W); split("", NW); split("", T); split("", NT); split("", IN)
+      newcmd()
+      n = length(s)
+      i = 1
+      while (i <= n) {
+        ch = substr(s, i, 1)
+        nx = substr(s, i + 1, 1)
+        if (ch == " " || ch == "\t") { i++; continue }
+        if (ch == "\n") {
+          newcmd()
+          i++
+          # Heredoc bodies start on the line after the operator.
+          for (k = 1; k <= NH; k++) {
+            while (i <= n) {
+              start = i
+              while (i <= n && substr(s, i, 1) != "\n") i++
+              line = substr(s, start, i - start)
+              i++
+              cmp = line
+              if (HS[k]) sub(/^\t+/, "", cmp)
+              if (cmp == HD[k]) break
+              IN[HC[k]] = IN[HC[k]] line "\n"
+            }
+          }
+          NH = 0
+          continue
+        }
+        if (ch == "#" && NW[NC] == 0) {
+          while (i <= n && substr(s, i, 1) != "\n") i++
+          continue
+        }
+        if (ch == "$" && nx == "(") { newcmd(); i += 2; continue }
+        if (index(";|()`", ch) || (ch == "&" && nx != ">")) { newcmd(); i++; continue }
+        if (ch == "<" || ch == ">" || ch == "&") {
+          op = ch
+          i++
+          if (ch == "&") { op = "&>"; i++; if (substr(s, i, 1) == ">") { op = "&>>"; i++ } }
+          else if (ch == ">") {
+            if (index(">|&", substr(s, i, 1))) { op = op substr(s, i, 1); i++ }
+          } else {
+            if (substr(s, i, 1) == "<") {
+              op = "<<"; i++
+              if (substr(s, i, 1) == "<") { op = "<<<"; i++ }
+              else if (substr(s, i, 1) == "-") { op = "<<-"; i++ }
+            } else if (index("&>", substr(s, i, 1))) { op = op substr(s, i, 1); i++ }
+          }
+          while (i <= n && index(" \t", substr(s, i, 1))) i++
+          i = readword(s, i)
+          if (op == "<<" || op == "<<-") { NH++; HD[NH] = RW; HS[NH] = (op == "<<-"); HC[NH] = NC }
+          else if (op == "<<<") IN[NC] = IN[NC] RW "\n"
+          else if (op == ">&") { if (RW !~ /^([0-9]+|-)$/) T[NC, ++NT[NC]] = RW }
+          else if (op != "<" && op != "<&") T[NC, ++NT[NC]] = RW
+          continue
+        }
+        i = readword(s, i)
+        # A word of digits right before a redirection is its file descriptor.
+        if (RW ~ /^[0-9]+$/ && index("<>", substr(s, i, 1))) continue
+        W[NC, ++NW[NC]] = RW
+      }
+    }
+
+    # Whether code writes a file. Writes to standard output and standard error
+    # are removed first: printing what was read is reading.
+    function writes(code) {
+      gsub(/(sys\.(stdout|stderr)|process\.(stdout|stderr)|\$std(out|err)|STD(OUT|ERR))\.write/, "", code)
+      return code ~ WRITE
+    }
+
+    # The interpreter rule: inline code that writes the Task Bus.
+    function interpreter_writes(c, first,   k, w, code, argv, opaque, stdin, n, stmt, names, name, m, j) {
+      code = ""; argv = ""; opaque = 0; stdin = 0
+      for (k = first + 1; k <= NW[c]; k++) {
+        w = W[c, k]
+        if (w ~ /^(-c|-e|-E|--eval|-p|--print)$/ && k < NW[c]) { code = code W[c, ++k] "\n"; continue }
+        # "-" reads the script from standard input; what follows is arguments.
+        if (w == "-" && code == "" && !opaque) { stdin = 1; continue }
+        if (code == "" && !opaque && !stdin && w ~ /^-/) continue
+        if (code == "" && !opaque && !stdin) { opaque = 1; continue }
+        argv = argv w "\n"
+      }
+      if (!opaque) code = code IN[c]
+      if (code == "" || !writes(code)) return 0
+      if (namesbus(argv)) return 1
+
+      n = split(code, stmt, /[;\n]/)
+      names = ""
+      for (j = 1; j <= n; j++) {
+        if (!namesbus(stmt[j])) continue
+        m = stmt[j]
+        sub(/^[[:space:]]*((my|const|let|var|local)[[:space:]]+)?\$?/, "", m)
+        # A variable that holds the path, not one that holds what was read.
+        if (match(m, /^[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[^=]/) && substr(m, RLENGTH) !~ /read|load|open[[:space:]]*\(/) {
+          name = substr(m, 1, RLENGTH)
+          sub(/[[:space:]]*=.*$/, "", name)
+          names = names " " name
+        }
+      }
+      for (j = 1; j <= n; j++) {
+        if (!writes(stmt[j])) continue
+        if (namesbus(stmt[j])) return 1
+        m = split(names, name, " ")
+        for (k = 1; k <= m; k++)
+          if (stmt[j] ~ ("(^|[^A-Za-z0-9_])" name[k] "([^A-Za-z0-9_]|$)")) return 1
+      }
+      return 0
+    }
+
+    # cp, install, mv and rsync: the destination is the -t directory or the
+    # last operand, and the rest are sources.
+    function copy_writes(c, first, cmd,   k, w, dest, ops, nops, allbus, takesarg) {
+      takesarg = (cmd == "install") ? "^-[mogtSBf]$" : (cmd == "rsync") ? "^-[ef]$" : "^-[tS]$"
+      dest = ""; nops = 0
+      for (k = first + 1; k <= NW[c]; k++) {
+        w = W[c, k]
+        if (w ~ /^--target-directory=/) { dest = substr(w, 20); continue }
+        if (w == "-t" || w == "--target-directory") { dest = W[c, ++k]; continue }
+        if (w ~ takesarg) { k++; continue }
+        if (w ~ /^-/) continue
+        ops[++nops] = w
+      }
+      if (dest == "" && nops >= 2) dest = ops[nops--]
+      if (!isbus(dest) || nops == 0) return ""
+      if (cmd == "mv") return dest
+      allbus = 1
+      for (k = 1; k <= nops; k++) if (!isbus(ops[k])) allbus = 0
+      return allbus ? "" : dest
+    }
+
+    function truncate_writes(c, first,   k, w, size, hit) {
+      size = ""; hit = ""
+      for (k = first + 1; k <= NW[c]; k++) {
+        w = W[c, k]
+        if (w == "-s" || w == "--size" || w == "-r" || w == "--reference") { size = (w ~ /r/) ? "ref" : W[c, ++k]; continue }
+        if (w ~ /^--size=/) { size = substr(w, 8); continue }
+        if (w ~ /^-s./) { size = substr(w, 3); continue }
+        if (w ~ /^-/) continue
+        if (isbus(w)) hit = w
+      }
+      return (size == "0") ? "" : hit
+    }
+
+    # Judges every simple command parsed from the current text. Returns the
+    # Task Bus target of the first write found, queuing shell code for later.
+    function judge(   c, k, first, w, cmd, prev, hit, inplace) {
+      for (c = 1; c <= NC; c++) {
+        for (k = 1; k <= NT[c]; k++) if (isbus(T[c, k])) return T[c, k]
+        first = 1; prev = ""
+        while (first <= NW[c]) {
+          w = W[c, first]
+          if (w ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || w ~ /^(sudo|env|command|exec|nohup|time|then|do|else|elif|if|while|until|!|\{|\})$/) { prev = w; first++; continue }
+          if (w ~ /^-/ && prev ~ /^(sudo|env)$/) { first++; continue }
+          break
+        }
+        if (first > NW[c]) continue
+        cmd = W[c, first]
+        sub(/.*\//, "", cmd)
+
+        if (cmd == "tee") {
+          for (k = first + 1; k <= NW[c]; k++) if (W[c, k] !~ /^-/ && isbus(W[c, k])) return W[c, k]
+        } else if (cmd == "sed" || cmd == "perl") {
+          inplace = 0
+          for (k = first + 1; k <= NW[c]; k++) if (W[c, k] ~ /^(-[A-Za-z]*i|--in-place)/) inplace = 1
+          if (inplace) for (k = first + 1; k <= NW[c]; k++) if (isbus(W[c, k])) return W[c, k]
+          if (cmd == "perl" && interpreter_writes(c, first)) return "inline code"
+        } else if (cmd ~ /^(cp|install|mv|rsync)$/) {
+          hit = copy_writes(c, first, cmd)
+          if (hit != "") return hit
+        } else if (cmd == "truncate") {
+          hit = truncate_writes(c, first)
+          if (hit != "") return hit
+        } else if (cmd == "dd") {
+          for (k = first + 1; k <= NW[c]; k++) if (W[c, k] ~ /^of=/ && isbus(substr(W[c, k], 4))) return substr(W[c, k], 4)
+        } else if (cmd ~ /^(python[0-9.]*|node|nodejs|ruby)$/) {
+          if (interpreter_writes(c, first)) return "inline code"
+        } else if (cmd ~ /^(sh|bash|zsh|dash|ksh)$/) {
+          shell_code(c, first)
+        } else if (cmd == "eval") {
+          w = ""
+          for (k = first + 1; k <= NW[c]; k++) w = w " " W[c, k]
+          QUEUE[++NQ] = w
+        }
+      }
+      return ""
+    }
+
+    # The code a shell runs: the word after -c, or its heredoc when it reads
+    # its script from standard input.
+    function shell_code(c, first,   k, w) {
+      for (k = first + 1; k <= NW[c]; k++) {
+        w = W[c, k]
+        if (w ~ /^-[A-Za-z]*c[A-Za-z]*$/) { if (k < NW[c]) QUEUE[++NQ] = W[c, k + 1]; return }
+        if (w ~ /^-/) continue
+        return
+      }
+      if (IN[c] != "") QUEUE[++NQ] = IN[c]
+    }
+
+    BEGIN {
+      Q = sprintf("%c", 39)
+      WRITE = "\\.write\\(|write_text|write_bytes|writelines|writeFile|writeSync|appendFile|createWriteStream|copyFile|\\.rename|os\\.replace|shutil\\.|truncate|File\\.write|IO\\.write|FileUtils|sysopen" \
+        "|open[^;]*[\"" Q "][rbt]*[wax+][rbt]*[\"" Q "]" \
+        "|open[^;]*[\"" Q "][[:space:]]*\\+?>"
+      NQ = 1
+      QUEUE[1] = ENVIRON["APM_COMMAND"]
+      for (q = 1; q <= NQ && q <= 8; q++) {
+        parse(QUEUE[q])
+        hit = judge()
+        if (hit != "") { print hit; exit }
+      }
+    }
+  ')
+  [ -n "$written" ] || return 0
+
+  named=$(printf '%s' "$command" | grep -Eo '[^[:space:];|&<>()"'"'"']*\.apm/bus/[^/[:space:];|&<>()"'"'"']+/task\.md' | head -n 1)
   printf 'APM dispatch gate: this command writes %s from the shell and is blocked.\n\n' "$named" >&2
   printf 'The Task Bus is written with the Write or Edit tool, so that the gate can check the Task Prompt before it is dispatched. Write the file with that tool instead.\n' >&2
   exit 2
