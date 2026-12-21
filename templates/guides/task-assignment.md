@@ -55,30 +55,30 @@ Before constructing individual Task Prompts, assess dispatch opportunities acros
 
 **One Task, one session.** The dispatch unit is a single Task. Each dispatched Task gets its own background session in its own worktree, so two Ready Tasks assigned to the same Worker are dispatched as two sessions rather than queued behind one another. There are no dispatch modes to choose between and nothing to group.
 
-**Session naming:** `<slug>-<stage>.<task>`, for example `build-agent-1.2`. The same string names both the session and its worktree.
+**Session naming:** `<slug>-<stage>.<task>`, for example `build-agent-1.2`. The same string names both the session and its worktree. A later session for the same Task - a replacement for one that ran out of context, or a relaunch on another model tier - appends `-<K>`, counting from 2: `build-agent-1.2-2`. The earlier session stays stopped and is released with the Task's other sessions after the merge per `{GUIDE_PATH:task-review}` §2.5 Merge Standards, so its name is never reused.
 
 **Two identifiers per session.** Launching prints a short id; the full session id is read with `claude agents --json`. They are not interchangeable: the short id addresses `attach`, `logs`, `stop` and `rm`, and only the full id resumes a session. Record both in the Task row's Session column at dispatch, because a resume attempted with the short id starts a copy that has lost the worktree.
 
-**Worker Sessions in flight:** at most `max_in_flight`, 3 by default, per §4.5 Coordination Declaration. A session counts from its dispatch until its Task is Done or the User parks it. A follow-up goes to a session already counted and needs no free slot. Beyond the limit, review latency grows faster than throughput and merge order gets harder to hold.
+**Worker Sessions in flight:** at most `max_in_flight`, 3 by default, per §4.5 Coordination Declaration. A session counts while it is running or its report is under review. A stopped session does not count, whether it waits on the User's answer, was set aside by the User, or is kept after its review for a possible correction, so no Task holds a slot while nothing is happening to it. A follow-up resumes a stopped session and needs a free slot like a dispatch. Beyond the limit, review latency grows faster than throughput and merge order gets harder to hold.
 
 **Version control prerequisite:** version control must be initialized, which happens during first Manager initiation per `{SKILL_PATH:apm.manage}` §2.1 First Manager Initiation. Dispatch depends on it - a Task branch and a worktree cannot exist without it.
 
 **Tool approvals are a prerequisite, not an optimization.** A dispatched session runs with nobody watching it. If it reaches for a tool the project has not approved, it stops on a prompt that no one can answer: it does not fail, it waits, and the only visible symptom is a report that never arrives. Before the first dispatch of a session, confirm with the User that the tool surface Workers need is pre-approved for this project. A session found waiting rather than working is the first thing to check.
 
-**Batches the User approves.** With `batch_approval: on`, the default per §4.5 Coordination Declaration, propose the next batch in one message: which Tasks, in which order, the model tier of each, and how many run at once. Dispatch nothing until the User approves. Within an approved batch, dispatch its Tasks as they become Ready and slots free up, without asking again. A Task outside the approved batch, or the next batch, waits for the User's approval. With `batch_approval: off`, dispatch Ready Tasks as slots free up and say in your next message what went out.
+**Batches the User approves.** With `batch_approval: on`, the default per §4.5 Coordination Declaration, propose the next batch in one message: which Tasks, in which order, the model tier of each, and how many run at once. Dispatch nothing until the User approves. Within an approved batch, dispatch its Tasks as they become Ready and slots free up, without asking again. A Task outside the approved batch, or the next batch, waits for the User's approval. With `batch_approval: off`, dispatch Ready Tasks as slots free up and say in your next message what went out. A pending proposal holds only the Tasks it proposes: Tasks of a batch already approved keep going out while the User considers it.
 
-**The User's open items come first.** While a question or decision you put to the User is unanswered, dispatch nothing new and send no new information. Keep collecting and reviewing, hold the results, and give them all at once together with what follows from the User's answer. A User asked something while new results keep arriving answers a question about a state that no longer holds.
+**The User's open items come first.** While a question or decision you put to the User is unanswered, raise no new decision and dispatch nothing outside a batch the User already approved. Keep collecting, reviewing, merging and dispatching within the approved batch, and report what closed in the one message for each wake. Whatever depends on the answer waits for it, and what follows from the answer goes in the message after it arrives.
 
-**One message per wake.** When a trigger wakes you, process every report that has arrived before writing to the User, then write once: first what needs the User's decision, then what closed, then what happens next.
+**One message per wake.** When a trigger wakes you, process every report that has arrived before writing to the User, then write once: first what needs the User's decision, then what closed, then what happens next. The dispatch line of §3.3 Task Prompt Construction and the wait state below go in that same message, never in one of their own.
 
 **Model per Task.** Choose a tier for each Task and name it, with the reason, in the Task Prompt's Task Reference and in the dispatch line per §3.3 Task Prompt Construction:
 - *Scoped:* a clear scope and acceptance criteria that a test or check can prove.
 - *Standard:* every other Task, investigations included.
 - *Most capable:* only the hardest - a large refactor or migration, a change across several modules, a large or ambiguous investigation, or a problem the standard tier already failed at. Its Task Prompt takes the goal form in §4.1 Task Prompt Format.
 
-Launch each session with the model the project maps to its tier per §4.5 Coordination Declaration. A tier with no mapping launches without a model and inherits your own. A follow-up resumes the same session and keeps its model.
+Launch each session with the model the project maps to its tier per §4.5 Coordination Declaration. A tier with no mapping launches without a model and inherits your own. A follow-up resumes the same session and keeps its model, so changing a Task's tier - because the User asks for another, or because the Task failed on the standard tier - is not a follow-up. Stop the session, collect it, and launch a fresh session on the new model per §3.3 Task Prompt Construction, named per the session naming above, continuing from the Task branch when its work is worth keeping. Its first report gets the full lens review per `{GUIDE_PATH:task-review}` §2.2 Review Outcome Standards.
 
-**Wait state:** When no Tasks are Ready but sessions are still working, say what was processed and what is outstanding. Nothing is required of the User here; reports arrive on their own.
+**Wait state:** When no Tasks are Ready but sessions are still working, say what was processed and what is outstanding in the one message for this wake. Nothing is required of the User here; reports arrive on their own.
 
 ### 2.5 Version Control Standards
 
@@ -182,7 +182,7 @@ Perform the following actions:
 1. Read the APM_RULES block from `{RULES_FILE}`, or from `CLAUDE.md` when that file does not contain it.
 2. Identify Ready Tasks from the Tracker. Cross-reference the Dependency Graph for newly unblocked Tasks.
 3. Read the `## Coordination` declaration in the APM_RULES block per §4.5 Coordination Declaration, taking the default for every key it does not declare.
-4. If a question or decision you put to the User is still unanswered, dispatch nothing new per §2.4 Dispatch Standards and end the cycle here.
+4. If a question or decision you put to the User is still unanswered, dispatch only Tasks of a batch the User already approved, per §2.4 Dispatch Standards.
 5. Order Ready Tasks by how much downstream work each unblocks, choose a model tier for each, and dispatch no more than the free slots under `max_in_flight` per §2.4 Dispatch Standards.
 6. If batch approval is on and the chosen Tasks are not in a batch the User already approved, propose the batch and wait for the User's approval per §2.4 Dispatch Standards. Launch nothing before it arrives.
 7. For each Task in the dispatch plan, continue to per-Task analysis.
@@ -294,6 +294,7 @@ has_dependencies: true
 
 Follow-up Task Prompts use the same structure as §4.1 Task Prompt Format with these modifications:
 - *Title:* `APM Follow-Up Task: <Task Title>`
+- *Task Reference* states the round number of a review follow-up, counted from 1, or that the prompt is an amendment. The review names the follow-up's report and its triage section by that number.
 - *Follow-up context section* after Task Reference - previous issue, investigation findings, required refinement, additional guidance.
 - *All content sections* refined based on what went wrong, not copied from the previous attempt.
 - *Same `log_path`* as the original Task Prompt.
@@ -328,10 +329,9 @@ Dispatch pacing, the follow-up limit and the model behind each tier are declared
 - max_in_flight: 3
 - batch_approval: on
 - follow_up_rounds: 1
-- model_scoped: <model>
-- model_standard: <model>
-- model_most_capable: <model>
 ```
+
+Write a tier key only when the project maps that tier to a model, as an extra line in the same form whose value is a model alias or full name the platform accepts. Never copy a placeholder: a key whose value is not a model the platform accepts makes every launch on that tier fail.
 
 - `max_in_flight`: the most Worker Sessions in flight at once, per §2.4 Dispatch Standards. Default `3`.
 - `batch_approval`: `on` or `off`. With `on`, every batch of dispatches waits for the User's approval per §2.4 Dispatch Standards. Default `on`.

@@ -341,7 +341,7 @@ Per-type naming lives with each type: skills in §2.5, guides in §3.3, agents i
 
 Tasks are identified by Stage number and Task number using the compound `N.M` format (e.g. Task 2.3) in markdown prose. YAML frontmatter uses plain integers (`stage: 1`, `task: 2`) as the natural machine-format data type. File paths use zero-padded numbers (`stage-01/task-01-02.log.md`) for lexicographic sorting so Stages and Tasks sort correctly in the user's file system.
 
-Worker Session and worktree names use the unpadded compound form after the agent slug: `<agent-slug>-<stage>.<task>`. The dot is accepted by the session and worktree flags; this was verified rather than assumed.
+Worker Session and worktree names use the unpadded compound form after the agent slug: `<agent-slug>-<stage>.<task>`, with `-<K>` appended from 2 for a later session of the same Task. The dot is accepted by the session and worktree flags; this was verified rather than assumed.
 
 ---
 

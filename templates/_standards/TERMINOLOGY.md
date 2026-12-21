@@ -40,7 +40,7 @@ Three documents form a waterfall: Spec (what to build) → Plan (how work is org
 | **Dependency Graph** | Mermaid diagram in the Plan header that visualizes Task dependencies, agent assignments, and execution flow. Enables the Manager to identify batch candidates, parallel dispatch opportunities, and critical path bottlenecks. | Within `.apm/plan.md` |
 | **Checklist** | Requirement quality checklist generated at an approval gate. Each item is a question about the quality of what the document says, never about implementation progress. Reviewer-owned: `[x]` means a human confirmed the criterion, and no agent ever marks a box. | `.apm/checklists/spec.md`, `.apm/checklists/plan.md` |
 
-The APM Rules block is also where a project declares the mechanisms it turns on - its Tracker, knowledge layer consumer, external lenses, ambiguity taxonomy, lens model, delta validator, and coordination settings - dispatch pacing, follow-up limit and Worker model tiers. An undeclared mechanism is inert rather than broken: the step that reads the declaration finds none, says so, and continues. The Tracker declaration is the exception: the Planner always writes one, and a project that names no other tracker gets the `file` type, which keeps the Backlog in `.apm/backlog.md`.
+The APM Rules block is also where a project declares the mechanisms it turns on - its Tracker, knowledge layer consumer, external lenses, ambiguity taxonomy, lens model, delta validator, and coordination settings - dispatch pacing, follow-up limit and Worker model tiers. An undeclared mechanism is inert rather than broken: the step that reads the declaration finds none, says so, and continues. The Tracker declaration is the exception: the Planner always writes one, and a project that names no other tracker gets the `file` type, which keeps the Backlog in `.apm/backlog.md`. The coordination settings are the other exception: their defaults apply when nothing is declared.
 
 ---
 
@@ -50,7 +50,7 @@ The APM Rules block is also where a project declares the mechanisms it turns on 
 | ------ | ------------ |
 | **Stage** | Milestone grouping of related Tasks representing a coherent project progression. |
 | **Task** | Discrete work unit with objective, deliverables, validation criteria, and dependencies. Tasks contain ordered sub-units (steps) that support failure tracing but have no independent validation. |
-| **Worker Session** | The Claude Code session in which one Task executes: a background session in its own worktree, named `<agent-slug>-<stage>.<task>`. The Manager creates it at dispatch, stops it on report, resumes it for a follow-up, and releases it after the merge. It is ephemeral - the Worker identity outlives it, the session does not. It works against a mailbox inside its worktree and never writes the shared `.apm/`. |
+| **Worker Session** | The Claude Code session in which one Task executes: a background session in its own worktree, named `<agent-slug>-<stage>.<task>`, with `-<K>` appended from 2 for a later session of the same Task. The Manager creates it at dispatch, stops it on report, resumes it for a follow-up, and releases it after the merge. It is ephemeral - the Worker identity outlives it, the session does not. It works against a mailbox inside its worktree and never writes the shared `.apm/`. |
 
 ### Task Lifecycle States
 
@@ -115,10 +115,10 @@ Each triage row carries `id`, `lens`, `verdict`, `evidence` and `bucket`. `id` i
 
 | Bucket | What happens |
 | ------ | ------------ |
-| `accept` | Nothing. The Task proceeds on its course. |
-| `follow-up` | A correction assignment goes to the Worker Session, carrying the group's Findings. |
+| `accept` | No real Finding meets the follow-up bar. Each one below it gets a one-line note, and the Task proceeds on its course. |
+| `follow-up` | A correction assignment goes to the Worker Session, carrying the group's Findings. Only for a group that breaks an acceptance criterion or gives a wrong result in a case the Task must handle - the bar decides, not the Verdict. |
 | `plan` | The finding cascades over the planning documents, decided with the User. |
-| `defer` | The finding is outside the current objective and becomes a Deferred Item. |
+| `defer` | The finding is outside the current objective, or below the follow-up bar and worth its own work later, and becomes a Deferred Item. |
 
 ---
 
