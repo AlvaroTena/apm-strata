@@ -70,6 +70,26 @@ const CONTRACTS = [
     ]
   },
   {
+    name: 'coordinator rules file the Planner writes and the Manager reads',
+    literal: '.claude/apm-manager.md',
+    sides: [
+      { role: 'writes', file: 'guides/work-breakdown.md' },
+      { role: 'reads', file: 'skills/apm.manage/SKILL.md' },
+      { role: 'reads', file: 'skills/apm.handoff.manager/SKILL.md' },
+      { role: 'reads', file: 'skills/apm.recover/SKILL.md' },
+      { role: 'reads', file: 'guides/task-assignment.md' },
+      { role: 'reads', file: 'guides/task-review.md' }
+    ]
+  },
+  {
+    name: 'coordination declaration heading of the coordinator rules file',
+    literal: '## Coordination',
+    sides: [
+      { role: 'writes', file: 'guides/work-breakdown.md' },
+      { role: 'reads', file: 'guides/task-assignment.md' }
+    ]
+  },
+  {
     // The README's provenance table is the attribution the MIT license of the
     // adapted material requires, so a wrong link there is not a typo.
     name: 'claude-obsidian repository in the provenance table',
@@ -98,6 +118,28 @@ describe('string contracts between surfaces', () => {
           ).toBe(true);
         });
       }
+    });
+  }
+
+  // The coordinator rules file exists so Workers do not load it, so nothing a
+  // Worker reads may lead to it. Shared support files count as Worker reading.
+  const WORKER_READING = [
+    'skills/apm.work/SKILL.md',
+    'skills/apm.handoff.worker/SKILL.md',
+    'skills/apm-communication/SKILL.md',
+    'guides/task-execution.md',
+    'guides/task-logging.md'
+  ];
+
+  for (const file of WORKER_READING) {
+    it(`${file} does not lead to the coordinator rules file`, async () => {
+      const content = await fs.readFile(path.join(ROOTS.templates, file), 'utf8');
+
+      expect(
+        content.includes('apm-manager'),
+        `${file} is read by Workers and names the coordinator rules file. ` +
+          'A Worker sent there loads rules that are not its own.'
+      ).toBe(false);
     });
   }
 

@@ -138,7 +138,7 @@ Guides follow a consistent structure with §1 Overview, §2 Operational Standard
 
 **Procedure section structure:** Each guide contains one procedure. Section title is `## 3. [Procedure Name] Procedure`. A brief description before the first subsection orients the reader on the procedure's shape - its parts, their order, and any non-sequential flow (loops, conditional branches, approval gates). These describe structure, not duplicate subsection headers verbatim. Subsections (§3.1, §3.2...) define the procedure's flow.
 
-**The rules-loading step:** Every guide's procedure opens with the numbered step that reads the APM Rules block. It is the first action of the first subsection, phrased identically across every guide and skill that carries it, and the Rules themselves are never copied into a guide.
+**The rules-loading step:** Every guide's procedure opens with the numbered step that reads the APM Rules block. It is the first action of the first subsection, phrased identically across every guide and skill that carries it, and the Rules themselves are never copied into a guide. A Manager guide or skill follows it with a step that reads the coordinator rules file when it exists; a Worker guide or skill never names that file, and a test holds that line.
 
 ### 3.2 Section Requirements
 

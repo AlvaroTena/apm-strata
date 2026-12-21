@@ -91,8 +91,9 @@ Written to `.apm/bus/manager/handoff.md`. The incoming Manager processes this pr
 - *Identity:* Outgoing and incoming instance numbers.
 - *Rebuilding context:*
   1. Read Handoff Log - note tracked Worker Handoffs and VC state.
-  2. Read current-Stage Task Logs (all agents).
-  3. For previous-Stage dependency context encountered later: read the specific Task Log on demand. If the Task Log is insufficient, read referenced files to reconstruct context.
+  2. Read `.claude/apm-manager.md` in full when it exists - the Manager's own rules, which the Handoff Log does not carry.
+  3. Read current-Stage Task Logs (all agents).
+  4. For previous-Stage dependency context encountered later: read the specific Task Log on demand. If the Task Log is insufficient, read referenced files to reconstruct context.
 - *Current State:* Current Stage, Stage progress, next Task, blockers, working notes.
 - *Immediate Next Action:* Specific coordination action to resume.
 - *Closing instruction:* Output a concise understanding summary (project state, Worker Handoffs and implications, VC state, next action) then proceed with coordination.

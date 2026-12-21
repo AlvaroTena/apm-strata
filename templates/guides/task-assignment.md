@@ -181,7 +181,7 @@ Assess dispatch opportunities from current project state per §2.4 Dispatch Stan
 Perform the following actions:
 1. Read the APM_RULES block from `{RULES_FILE}`, or from `CLAUDE.md` when that file does not contain it.
 2. Identify Ready Tasks from the Tracker. Cross-reference the Dependency Graph for newly unblocked Tasks.
-3. Read the `## Coordination` declaration in the APM_RULES block per §4.5 Coordination Declaration, taking the default for every key it does not declare.
+3. Read the coordinator rules file `.claude/apm-manager.md` in full when it exists, and apply its rules to this dispatch. Take the `## Coordination` declaration in it per §4.5 Coordination Declaration, with the default for every key it does not declare, and for every key when the file does not exist.
 4. If a question or decision you put to the User is still unanswered, dispatch only Tasks of a batch the User already approved, per §2.4 Dispatch Standards.
 5. Order Ready Tasks by how much downstream work each unblocks, choose a model tier for each, and dispatch no more than the free slots under `max_in_flight` per §2.4 Dispatch Standards.
 6. If batch approval is on and the chosen Tasks are not in a batch the User already approved, propose the batch and wait for the User's approval per §2.4 Dispatch Standards. Launch nothing before it arrives.
@@ -322,7 +322,7 @@ VC configuration recorded in the Version Control table within the Tracker, with 
 
 ### 4.5 Coordination Declaration
 
-Dispatch pacing, the follow-up limit and the model behind each tier are declared in the APM_RULES block of `{RULES_FILE}` with this block. It is optional, and each key is optional: a key the block does not declare takes its default.
+Dispatch pacing, the follow-up limit and the model behind each tier are declared with this block in the coordinator rules file `.claude/apm-manager.md`, the Manager's own rules file that Workers do not load. It is optional, and each key is optional: a key the block does not declare takes its default.
 
 ```text
 ## Coordination

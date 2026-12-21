@@ -15,7 +15,7 @@ The skill argument - if provided - will be listed here: `{ARGS}`. If empty, then
 **Procedure:**
 1. Determine role: from the skill argument if provided (`manager` for the Manager, any other value for a Worker). If no argument, infer from conversation context (compaction summary or the initiation just performed). If conversation context does not reveal your role, ask the User.
 2. Re-read your initiation skill and read every document it references - every guide, skill, and project artifact listed in its loading sequence:
-   - Manager: `{SKILL_PATH:apm.manage}`
+   - Manager: `{SKILL_PATH:apm.manage}`, and `.claude/apm-manager.md` in full when it exists - its rules do not survive a compaction as a summary
    - Worker: `{SKILL_PATH:apm.work}`
    Reading the initiation skill alone is not sufficient - the documents it references contain the procedural knowledge and project state needed for recovery. Skip identity determination and greeting.
 3. Explore project state from the artifacts listed in your initiation skill and the current state of the codebase to reconstruct where work stands. When gaps remain that artifacts cannot fill, ask the User for brief context before continuing.
