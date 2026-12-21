@@ -19,6 +19,7 @@ import { removeCommand } from './commands/remove.js';
 import { statusCommand } from './commands/status.js';
 import { knowledgeInitCommand, knowledgeEmitCommand, knowledgeAuditCommand } from './commands/knowledge.js';
 import { deltaValidateCommand } from './commands/delta.js';
+import { worktreeFillCommand } from './commands/worktree.js';
 import { CLI_VERSION, OFFICIAL_REPO_URL, OFFICIAL_REPO_SPEC } from './core/constants.js';
 import { CLIError } from './core/errors.js';
 import logger from './ui/logger.js';
@@ -55,6 +56,7 @@ function displayHelp() {
   console.log(`  ${chalk.bold('status')}            Show installation status`);
   console.log(`  ${chalk.bold('knowledge')}         Scaffold the project knowledge layer`);
   console.log(`  ${chalk.bold('delta')}             Validate spec deltas`);
+  console.log(`  ${chalk.bold('worktree')}          Prepare Task worktrees`);
   console.log('');
   console.log(chalk.cyan.bold('Shared Options:'));
   console.log(`  ${chalk.bold('-a, --assistant <id...>')}   Target assistant(s) ${chalk.dim('(init, custom, add, remove)')}`);
@@ -84,6 +86,9 @@ function displayHelp() {
   console.log('');
   console.log(chalk.cyan.bold('Deltas:'));
   console.log(`  ${chalk.bold('delta validate <path>')}     Check a delta against the spec it changes`);
+  console.log('');
+  console.log(chalk.cyan.bold('Worktrees:'));
+  console.log(`  ${chalk.bold('worktree fill <path>')}      Fill a Task worktree with the bundle, settings and Rules`);
   console.log('');
   console.log(chalk.cyan.bold('Archive:'));
   console.log(`  ${chalk.bold('-l, --list')}                List archived sessions`);
@@ -124,7 +129,7 @@ program
   });
 
 // Known command names for typo suggestions
-const KNOWN_COMMANDS = ['init', 'custom', 'update', 'archive', 'add', 'remove', 'status', 'knowledge', 'delta'];
+const KNOWN_COMMANDS = ['init', 'custom', 'update', 'archive', 'add', 'remove', 'status', 'knowledge', 'delta', 'worktree'];
 
 // Default action (no command or unknown command)
 program.action(() => {
@@ -312,6 +317,22 @@ delta
   .action(async (target) => {
     try {
       await deltaValidateCommand(target);
+    } catch (err) {
+      handleError(err);
+    }
+  });
+
+const worktree = program
+  .command('worktree')
+  .description('Prepare Task worktrees');
+
+worktree
+  .command('fill')
+  .description('Fill a Task worktree with the bundle, settings and Rules')
+  .argument('<path>', 'Task worktree to fill; run from the project root')
+  .action(async (target) => {
+    try {
+      await worktreeFillCommand(target);
     } catch (err) {
       handleError(err);
     }

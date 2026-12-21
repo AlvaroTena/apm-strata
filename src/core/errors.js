@@ -47,7 +47,11 @@ export const CLIErrorCode = {
   DELTA_INVALID: 'DELTA_INVALID',
 
   // Project settings errors
-  SETTINGS_UNREADABLE: 'SETTINGS_UNREADABLE'
+  SETTINGS_UNREADABLE: 'SETTINGS_UNREADABLE',
+
+  // Worktree errors
+  WORKTREE_INVALID: 'WORKTREE_INVALID',
+  WORKTREE_INCOMPLETE: 'WORKTREE_INCOMPLETE'
 };
 
 /**
@@ -329,6 +333,36 @@ export class CLIError extends Error {
       `${file} is not readable JSON (${reason}). Fix or move it, then run the command again; it was left untouched.`,
       CLIErrorCode.SETTINGS_UNREADABLE,
       { file, reason }
+    );
+  }
+
+  /**
+   * Creates a worktree-not-usable error.
+   *
+   * @param {string} target - Path given as the worktree.
+   * @param {string} reason - Why it cannot be filled.
+   * @returns {CLIError} Formatted error instance.
+   */
+  static worktreeInvalid(target, reason) {
+    return new CLIError(
+      `Cannot fill ${target}: ${reason}.`,
+      CLIErrorCode.WORKTREE_INVALID,
+      { target, reason }
+    );
+  }
+
+  /**
+   * Creates an error for a worktree that still lacks files after the fill.
+   *
+   * @param {string} target - Worktree path.
+   * @param {string[]} missing - Project-relative paths that could not be put in place.
+   * @returns {CLIError} Formatted error instance.
+   */
+  static worktreeIncomplete(target, missing) {
+    return new CLIError(
+      `${target} is missing ${missing.length} file(s) the Worker needs: ${missing.join(', ')}. Do not launch a session there.`,
+      CLIErrorCode.WORKTREE_INCOMPLETE,
+      { target, missing }
     );
   }
 

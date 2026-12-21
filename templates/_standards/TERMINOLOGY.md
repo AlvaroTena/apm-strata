@@ -37,10 +37,11 @@ Three documents form a waterfall: Spec (what to build) → Plan (how work is org
 | **Spec** | Project-specific design decisions and constraints that inform the Plan. The Manager may update it during the Implementation Phase. | `.apm/spec.md` |
 | **Plan** | Stage and Task breakdown with agent assignments, Dependency Graph, and validation criteria. The Manager may update it during the Implementation Phase. | `.apm/plan.md` |
 | **Rules** | Execution rules applicable to all or most Tasks, maintained as the APM Rules block within the Rules file. Every agent loads the block as a numbered step of its own procedure. | `CLAUDE.local.md` at workspace root, or `CLAUDE.md` when the project versions its Rules |
+| **Coordinator rules** | The Manager's own project rules and its `## Coordination` declaration, kept in a file Workers do not load so the Rules file stays lean. The Planner writes it, and the Manager reads it in full at initiation, after a Handoff and after a recovery. | `.claude/apm-manager.md` at workspace root |
 | **Dependency Graph** | Mermaid diagram in the Plan header that visualizes Task dependencies, agent assignments, and execution flow. Enables the Manager to identify batch candidates, parallel dispatch opportunities, and critical path bottlenecks. | Within `.apm/plan.md` |
 | **Checklist** | Requirement quality checklist generated at an approval gate. Each item is a question about the quality of what the document says, never about implementation progress. Reviewer-owned: `[x]` means a human confirmed the criterion, and no agent ever marks a box. | `.apm/checklists/spec.md`, `.apm/checklists/plan.md` |
 
-The APM Rules block is also where a project declares the mechanisms it turns on - its Tracker, knowledge layer consumer, external lenses, ambiguity taxonomy, lens model and delta validator. An undeclared mechanism is inert rather than broken: the step that reads the declaration finds none, says so, and continues. The Tracker declaration is the exception: the Planner always writes one, and a project that names no other tracker gets the `file` type, which keeps the Backlog in `.apm/backlog.md`.
+The APM Rules block is also where a project declares the mechanisms it turns on - its Tracker, knowledge layer consumer, external lenses, ambiguity taxonomy, lens model, delta validator, and coordination settings - dispatch pacing, follow-up limit and Worker model tiers. An undeclared mechanism is inert rather than broken: the step that reads the declaration finds none, says so, and continues. The Tracker declaration is the exception: the Planner always writes one, and a project that names no other tracker gets the `file` type, which keeps the Backlog in `.apm/backlog.md`. The coordination settings are the other exception: their defaults apply when nothing is declared.
 
 ---
 
@@ -50,7 +51,7 @@ The APM Rules block is also where a project declares the mechanisms it turns on 
 | ------ | ------------ |
 | **Stage** | Milestone grouping of related Tasks representing a coherent project progression. |
 | **Task** | Discrete work unit with objective, deliverables, validation criteria, and dependencies. Tasks contain ordered sub-units (steps) that support failure tracing but have no independent validation. |
-| **Worker Session** | The Claude Code session in which one Task executes: a background session in its own worktree, named `<agent-slug>-<stage>.<task>`. The Manager creates it at dispatch, stops it on report, resumes it for a follow-up, and releases it after the merge. It is ephemeral - the Worker identity outlives it, the session does not. It works against a mailbox inside its worktree and never writes the shared `.apm/`. |
+| **Worker Session** | The Claude Code session in which one Task executes: a background session in its own worktree, named `<agent-slug>-<stage>.<task>`, with `-<K>` appended from 2 for a later session of the same Task. The Manager creates it at dispatch, stops it on report, resumes it for a follow-up, and releases it after the merge. It is ephemeral - the Worker identity outlives it, the session does not. It works against a mailbox inside its worktree and never writes the shared `.apm/`. |
 
 ### Task Lifecycle States
 
@@ -115,10 +116,10 @@ Each triage row carries `id`, `lens`, `verdict`, `evidence` and `bucket`. `id` i
 
 | Bucket | What happens |
 | ------ | ------------ |
-| `accept` | Nothing. The Task proceeds on its course. |
-| `follow-up` | A correction assignment goes to the Worker Session, carrying the group's Findings. |
+| `accept` | No real Finding meets the follow-up bar. Each one below it gets a one-line note, and the Task proceeds on its course. |
+| `follow-up` | A correction assignment goes to the Worker Session, carrying the group's Findings. Only for a group that breaks an acceptance criterion or gives a wrong result in a case the Task must handle - the bar decides, not the Verdict. |
 | `plan` | The finding cascades over the planning documents, decided with the User. |
-| `defer` | The finding is outside the current objective and becomes a Deferred Item. |
+| `defer` | The finding is outside the current objective, or below the follow-up bar and worth its own work later, and becomes a Deferred Item. |
 
 ---
 
@@ -182,7 +183,7 @@ These concepts are not formal capitalized terms but are clearly defined because 
 
 **Domain rooting.** A worktree belongs to one repository, so a Worker's domain maps to one repository. A domain that would span two repositories in a multi-repository workspace is split into one Worker per repository - there is no worktree in which the unsplit domain could run.
 
-**Gates.** A gate stops work until a condition holds. Human gates are approval points: Spec, Plan and Rules approval, the dispatch plan for each Stage, the justification table, and the Checklist markers. The mechanical gate is the dispatch hook, which refuses a write to a Task Bus file while a Checklist has an unmarked box, an open Deferred Item names the Task being dispatched, or the Task Prompt has no valid `## Spec Deltas` decision. A gate that blocks without naming what blocked it is worse than no gate, so every refusal names the item.
+**Gates.** A gate stops work until a condition holds. Human gates are approval points: Spec, Plan and Rules approval, each batch of dispatches unless the project turns batch approval off, the justification table, and the Checklist markers. The mechanical gate is the dispatch hook, which refuses a write to a Task Bus file while a Checklist has an unmarked box, an open Deferred Item names the Task being dispatched, or the Task Prompt has no valid `## Spec Deltas` decision. A gate that blocks without naming what blocked it is worse than no gate, so every refusal names the item.
 
 **Justification table.** An agent may do something a rule in the APM Rules block forbids, provided it first writes what was violated, why it was necessary, and which simpler alternative was rejected and why. A Worker writes it in its Task Log, where the review reads it; the Manager writes it in the Tracker's working notes, where an incoming Manager reads it.
 
@@ -198,7 +199,7 @@ These concepts are not formal capitalized terms but are clearly defined because 
 
 **Understanding summary.** A consolidated presentation of gathered context for User review and approval. The Planner presents one at the end of Context Gathering; the Manager presents one during first initiation. Both are approval gates.
 
-**Delta specification.** A Task that changes something already existing carries its change as ADDED, MODIFIED and REMOVED requirement blocks rather than prose. MODIFIED replaces a requirement whole, so omitting one of its existing scenarios deletes that scenario. The baseline it is checked against is written per change from the current code and deleted when the change merges. Every Task Prompt records whether it carries one in a `## Spec Deltas` section, with `none - <reason>` when it does not.
+**Delta specification.** A Task that changes behaviour something else depends on - an interface, a data format, a flow the user sees, or something another Task uses - carries its change as ADDED, MODIFIED and REMOVED requirement blocks rather than prose. MODIFIED replaces a requirement whole, so omitting one of its existing scenarios deletes that scenario. The baseline it is checked against is written per change from the current code and deleted when the change merges. Every Task Prompt records whether it carries one in a `## Spec Deltas` section, with `none - <reason>` when it does not.
 
 ---
 

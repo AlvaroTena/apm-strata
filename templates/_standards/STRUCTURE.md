@@ -138,7 +138,7 @@ Guides follow a consistent structure with §1 Overview, §2 Operational Standard
 
 **Procedure section structure:** Each guide contains one procedure. Section title is `## 3. [Procedure Name] Procedure`. A brief description before the first subsection orients the reader on the procedure's shape - its parts, their order, and any non-sequential flow (loops, conditional branches, approval gates). These describe structure, not duplicate subsection headers verbatim. Subsections (§3.1, §3.2...) define the procedure's flow.
 
-**The rules-loading step:** Every guide's procedure opens with the numbered step that reads the APM Rules block. It is the first action of the first subsection, phrased identically across every guide and skill that carries it, and the Rules themselves are never copied into a guide.
+**The rules-loading step:** Every guide's procedure opens with the numbered step that reads the APM Rules block. It is the first action of the first subsection, phrased identically across every guide and skill that carries it, and the Rules themselves are never copied into a guide. A Manager guide or skill follows it with a step that reads the coordinator rules file when it exists; a Worker guide or skill never names that file, and a test holds that line.
 
 ### 3.2 Section Requirements
 
@@ -341,7 +341,7 @@ Per-type naming lives with each type: skills in §2.5, guides in §3.3, agents i
 
 Tasks are identified by Stage number and Task number using the compound `N.M` format (e.g. Task 2.3) in markdown prose. YAML frontmatter uses plain integers (`stage: 1`, `task: 2`) as the natural machine-format data type. File paths use zero-padded numbers (`stage-01/task-01-02.log.md`) for lexicographic sorting so Stages and Tasks sort correctly in the user's file system.
 
-Worker Session and worktree names use the unpadded compound form after the agent slug: `<agent-slug>-<stage>.<task>`. The dot is accepted by the session and worktree flags; this was verified rather than assumed.
+Worker Session and worktree names use the unpadded compound form after the agent slug: `<agent-slug>-<stage>.<task>`, with `-<K>` appended from 2 for a later session of the same Task. The dot is accepted by the session and worktree flags; this was verified rather than assumed.
 
 ---
 
