@@ -59,6 +59,8 @@ Use semantic codes from `CLIErrorCode`:
 - `DELTA_NOT_FOUND` - No delta document at the given path
 - `DELTA_INVALID` - Delta violates one or more format rules
 - `SETTINGS_UNREADABLE` - Project settings file exists but is not readable JSON
+- `WORKTREE_INVALID` - The path given to `worktree fill` is not a Task worktree
+- `WORKTREE_INCOMPLETE` - Files the Worker needs are still missing after the fill
 
 ## Module Structure
 
@@ -87,12 +89,14 @@ Each module handles one concern:
 - `commands/status.js` - Status command
 - `commands/knowledge.js` - Knowledge layer commands (init, emit, audit)
 - `commands/delta.js` - Delta validation command
+- `commands/worktree.js` - Worktree commands (fill)
 - `services/knowledge/index.js` - Knowledge consumer registry and adapter contract
 - `services/knowledge/claude-obsidian.js` - claude-obsidian consumer adapter
 - `services/knowledge/claims.js` - Task log claims section parser
 - `services/knowledge/exec.js` - External process execution without a shell
 - `services/delta.js` - Delta parser and format rules
 - `services/settings.js` - Project Claude Code settings merge
+- `services/worktree.js` - Task worktree fill and Worker deny rules
 
 ### Tests
 
@@ -410,6 +414,44 @@ the baseline of the delta that paired with it, and each message begins with
 `Baseline`, so nobody takes them for a fault in the delta. A baseline shared by
 several deltas is checked and counted once. An absent baseline is not an error;
 a delta with only `ADDED` blocks needs none.
+
+#### worktree fill
+
+Fills a Task worktree so a Worker session finds what git does not carry. Run
+from the project root; takes the worktree path.
+
+1. Require an installation, and a path that is a git worktree other than the
+   project root.
+2. Read the project deny list before changing anything.
+3. Copy every file `installedFiles` records outside `.apm/`, both settings
+   files and each Rules file the project has, skipping what the worktree
+   already holds; then copy the hook scripts the worktree's settings name.
+4. Merge into the worktree's `settings.local.json` one `Agent(<name>)` deny
+   rule per installed `apm-lens-*` agent and the entries of
+   `.claude/worker-deny.json`.
+5. Report each file copied and each rule added.
+6. Fail naming every file still missing, otherwise print `OK`.
+
+Decisions a change must keep:
+
+- **Nothing the worktree has is overwritten.** A file there came from git, so
+  the project versions it. The one merge is `permissions.deny` of
+  `settings.local.json`; every other key and every existing rule stays, and a
+  rule already present is not added again, so a second run changes nothing.
+- **`.apm/` entries are not copied.** The shared `.apm/` reaches the worktree
+  through the mailbox, which the dispatch procedure fills.
+- **Lens names come from the installed agent files, one exact rule each.**
+  `Agent(<name>)` takes no wildcard, and deny rules hold in every permission
+  mode. Verified against the Claude Code permissions and sub-agents
+  documentation as the dispatching task cited it, on 2026-12-21; Claude Code
+  2.1.353 was installed when the command was written.
+- **The project deny list is `.claude/worker-deny.json`, a JSON array of rule
+  strings.** It is under `.claude/` and not `.apm/` because `apm archive`
+  clears `.apm/` and the list has to outlive a session.
+- **A `settings.local.json` the merge creates is reported as copied**, so the
+  dispatch procedure excludes it from git like the other copies.
+- **The failure message names every missing file at once**, bundle files and
+  hook scripts together, and the exit code is non-zero.
 
 ### Session Archival
 
